@@ -58,8 +58,9 @@ bool note(const QString &path, Kind kind, const QString &detail, const QString &
     if (!journal.open(QIODevice::WriteOnly | QIODevice::Append)) {
         return false;
     }
+    // (a tab or a new line in a name is written as \t or \n, a backslash doubled: the reader gets the same name back)
     auto clean = [](QString text) {
-        return text.replace(QLatin1Char('\t'), QLatin1Char(' ')).replace(QLatin1Char('\n'), QLatin1Char(' '));
+        return text.replace(QLatin1Char('\\'), QLatin1String("\\\\")).replace(QLatin1Char('\t'), QLatin1String("\\t")).replace(QLatin1Char('\n'), QLatin1String("\\n"));
     };
     const QStringList fields{QString::number(QDateTime::currentMSecsSinceEpoch()), QString::number(int(kind)), clean(path), clean(detail), clean(source), clean(by)};
     const QByteArray line = fields.join(QLatin1Char('\t')).toUtf8() + '\n';
@@ -191,12 +192,21 @@ struct Operation {
 struct Collector {
     qint64 since = 0;
     QHash<QString, Event> newest;
+    QHash<QString, qint64> toldAt; // when the action a line shows was said, where the line has a later time
     QHash<quint64, Operation> operations;
     bool showOpened = false;
 
+    // hidden files and unfinished downloads are not in the list, whichever source knows of them
+    static bool leftOut(const QString &path)
+    {
+        const QString name = path.mid(path.lastIndexOf(QLatin1Char('/')) + 1);
+        return name.startsWith(QLatin1Char('.')) || name.endsWith(QLatin1String(".part")) || name.endsWith(QLatin1String(".crdownload"))
+            || name.endsWith(QLatin1Char('~'));
+    }
+
     void add(const Event &event)
     {
-        if (event.when < since || event.path.isEmpty()) {
+        if (event.when < since || event.path.isEmpty() || leftOut(event.path)) {
             return;
         }
         auto it = newest.find(event.path);
@@ -236,10 +246,15 @@ struct Collector {
             if (it->folder != before.folder) {
                 it->folder = before.folder || event.folder;
             }
-        } else if (!plain && (it->kind == Opened || it->kind == Modified || it->kind == Created) && together) {
+        } else if (!plain && together
+                   && (it->kind == Opened || it->kind == Modified || it->kind == Created
+                       || (toldAt.contains(event.path) && event.when > toldAt.value(event.path)))) {
+            // (the line keeps the time of the file's latest change and takes what a program said it did; of two
+            // things said, the later one, by the time each was said and not by the time the line shows)
             const qint64 when = it->when;
             *it = event;
             it->when = when;
+            toldAt.insert(event.path, event.when);
         } else {
             keep(*it, event);
             return;
@@ -253,11 +268,16 @@ struct Collector {
     // the folders people keep their things in, two levels deep: what is new in them, by the dates of the files
     void scan(const QString &folder, int depth, int *budget)
     {
-        const QFileInfoList entries = QDir(folder).entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot);
-        for (const QFileInfo &info : entries) {
+        if (*budget <= 0) {
+            return;
+        }
+        // (one entry at a time: a folder of a hundred thousand files costs what is left of the budget, not its whole list)
+        QDirIterator entries(folder, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot);
+        while (entries.hasNext()) {
             if (--*budget < 0) {
                 return;
             }
+            const QFileInfo info = entries.nextFileInfo();
             const QString name = info.fileName();
             if (name.endsWith(QLatin1String(".part")) || name.endsWith(QLatin1String(".crdownload")) || name.endsWith(QLatin1Char('~'))) {
                 continue;
@@ -448,9 +468,25 @@ struct Collector {
         }
         const QStringList lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
         for (const QString &line : lines) {
-            const QStringList f = line.split(QLatin1Char('\t'));
+            QStringList f = line.split(QLatin1Char('\t'));
             if (f.size() < 3) {
                 continue;
+            }
+            for (QString &field : f) { // (what note() wrote in place of tabs, new lines and backslashes)
+                if (!field.contains(QLatin1Char('\\'))) {
+                    continue;
+                }
+                QString plainText;
+                plainText.reserve(field.size());
+                for (int i = 0; i < field.size(); ++i) {
+                    if (field.at(i) == QLatin1Char('\\') && i + 1 < field.size()) {
+                        const QChar next = field.at(++i);
+                        plainText += next == QLatin1Char('t') ? QLatin1Char('\t') : next == QLatin1Char('n') ? QLatin1Char('\n') : next;
+                    } else {
+                        plainText += field.at(i);
+                    }
+                }
+                field = plainText;
             }
             const QFileInfo info(f.at(2));
             const int kind = f.at(1).toInt();

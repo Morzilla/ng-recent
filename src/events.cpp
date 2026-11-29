@@ -62,7 +62,8 @@ bool note(const QString &path, Kind kind, const QString &detail, const QString &
     auto clean = [](QString text) {
         return text.replace(QLatin1Char('\\'), QLatin1String("\\\\")).replace(QLatin1Char('\t'), QLatin1String("\\t")).replace(QLatin1Char('\n'), QLatin1String("\\n"));
     };
-    const QStringList fields{QString::number(QDateTime::currentMSecsSinceEpoch()), QString::number(int(kind)), clean(path), clean(detail), clean(source), clean(by)};
+    const QStringList fields{QString::number(QDateTime::currentMSecsSinceEpoch()), QString::number(int(kind)), clean(path), clean(detail), clean(source), clean(by),
+                              QStringLiteral("e")}; // ("e": the fields of this line are escaped; older lines have no seventh field)
     const QByteArray line = fields.join(QLatin1Char('\t')).toUtf8() + '\n';
     return journal.write(line) == line.size() && journal.flush();
 }
@@ -243,6 +244,9 @@ struct Collector {
                 return;
             }
             *it = event;
+            if (!plain) {
+                toldAt.insert(event.path, event.when); // (the action shown now, and when it was said)
+            }
             if (it->folder != before.folder) {
                 it->folder = before.folder || event.folder;
             }
@@ -472,8 +476,9 @@ struct Collector {
             if (f.size() < 3) {
                 continue;
             }
+            const bool escaped = f.value(6) == QLatin1String("e"); // (older lines were written as they were: read as they are)
             for (QString &field : f) { // (what note() wrote in place of tabs, new lines and backslashes)
-                if (!field.contains(QLatin1Char('\\'))) {
+                if (!escaped || !field.contains(QLatin1Char('\\'))) {
                     continue;
                 }
                 QString plainText;

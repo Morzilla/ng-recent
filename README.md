@@ -50,6 +50,20 @@ documents, and a journal that programs can add to (`~/.local/share/ng-recent/jou
 - Hidden files and unfinished downloads are left out.
 - An entry is the real file: opening, dragging or deleting it acts on the file itself.
 
+## Install
+
+The graphical installer of the NG desktop installs it: it is the tile **Recent Files**, ticked at the start, built
+into `~/.local/ng-recent` (the list, the session service and the icon in the system tray), with nothing outside the
+home folder. From the next login "Recent Files" in Dolphin NG and Dialog NG shows it. The tile next to it, **In real
+time**, adds [ng-fsevents](https://github.com/Morzilla/ng-fsevents). What each page and each part does:
+[Breeze NG → The graphical installer](https://github.com/Morzilla/breeze-ng/blob/ng/NG.md#the-graphical-installer).
+
+```sh
+bash <(curl -fsSL https://raw.githubusercontent.com/Morzilla/breeze-ng/ng/ng/install-gui.sh)
+```
+
+<img src="https://raw.githubusercontent.com/Morzilla/breeze-ng/ng/ng/screenshots/installer-parts.png" width="560" alt="The graphical installer: the parts to install, with the Recent Files tile">
+
 ## Build
 
 ```sh

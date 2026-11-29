@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: CC0-1.0
-%global commit      73f0bde7cb70f96e8a2805b3af18fd0b751909e0
+%global commit      fbb79fc78c6ad866419b00bb937887cf12babc06
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
-%global snapdate    202611292157
+%global snapdate    202611292229
 
 Name:           ng-recent
 Version:        0.1^%{snapdate}git%{shortcommit}
@@ -49,6 +49,10 @@ Dialog NG show it in place of "Recent Files" when it is installed.
 %{_kf6_plugindir}/kio/ngrecent.so
 
 %changelog
+* Sun Nov 29 2026 Morzilla <3956663+Morzilla@users.noreply.github.com> - 0.1^202611292229gitfbb79fc-1
+- Options: Record only these, the list of the only things the service records
+- Names with tabs in the journal, exclusions for every source, the later of two actions, a scan that stops with its budget
+
 * Sun Nov 29 2026 Morzilla <3956663+Morzilla@users.noreply.github.com> - 0.1^202611292157git73f0bde-1
 - Asks ng-fsevents, where installed: changes made with every program closed, and the application that made them
 - Things done in one go are one entry that opens (ngrecent:/op/...); what was done by hand apart from what happened on its own

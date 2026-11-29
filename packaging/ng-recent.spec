@@ -18,6 +18,8 @@ BuildRequires:  kf6-rpm-macros
 BuildRequires:  qt6-qtbase-devel
 BuildRequires:  cmake(KF6KIO)
 BuildRequires:  cmake(KF6StatusNotifierItem)
+# what happened with every program closed, and which application did it
+Suggests:       ng-fsevents
 
 %description
 KDE's "Recent Files" only knows the files an application opened. ng-recent

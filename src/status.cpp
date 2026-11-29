@@ -192,6 +192,35 @@ int main(int argc, char **argv)
         hint->setWordWrap(true);
         hint->setEnabled(false);
         layout->addWidget(hint);
+        // ... and the opposite: with entries in it, the service records only what they name
+        auto *inclusions = new QPushButton(QIcon::fromTheme(QStringLiteral("document-edit")), tr2("Record only these…", "Registra solo questi…"));
+        layout->addWidget(inclusions, 0, Qt::AlignLeft);
+        auto *only = new QLabel(tr2("Empty: everything is recorded. With entries (\"*.docx\", \"Documents/\"), only those are.",
+                                    "Vuoto: viene registrato tutto. Con delle voci (\"*.docx\", \"Documenti/\"), solo quelle."));
+        only->setWordWrap(true);
+        only->setEnabled(false);
+        layout->addWidget(only);
+        QObject::connect(inclusions, &QPushButton::clicked, options, [] {
+            const QString folder = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/ng-fsevents");
+            QFile file(folder + QStringLiteral("/include"));
+            if (!file.exists() && QDir().mkpath(folder) && file.open(QIODevice::WriteOnly)) {
+                file.write(tr2("# The only things the file change service (ng-fsevents) records, one entry per line.\n"
+                               "# While this file has no entries, everything is recorded. What the other file leaves out\n"
+                               "# (exclude, beside this one) stays out all the same.\n#\n"
+                               "# A file name, with * and ?:        *.docx\n"
+                               "# A folder of the home:             Documents/\n"
+                               "# With names and folders together, a file must match one of each.\n",
+                               "# Le sole cose che il servizio delle modifiche ai file (ng-fsevents) registra, una voce per riga.\n"
+                               "# Finché questo file non ha voci, viene registrato tutto. Ciò che l'altro file esclude\n"
+                               "# (exclude, accanto a questo) resta comunque fuori.\n#\n"
+                               "# Un nome di file, con * e ?:       *.docx\n"
+                               "# Una cartella della home:          Documenti/\n"
+                               "# Con nomi e cartelle insieme, un file deve corrispondere a uno di ciascuno.\n")
+                               .toUtf8());
+                file.close();
+            }
+            QDesktopServices::openUrl(QUrl::fromLocalFile(file.fileName()));
+        });
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
         layout->addWidget(buttons);
         QObject::connect(exclusions, &QPushButton::clicked, options, [] {
@@ -199,11 +228,13 @@ int main(int argc, char **argv)
             QFile file(folder + QStringLiteral("/exclude"));
             if (!file.exists() && QDir().mkpath(folder) && file.open(QIODevice::WriteOnly)) {
                 file.write(tr2("# What the file change service (ng-fsevents) leaves out, one entry per line.\n"
-                               "# Hidden folders and the disks of virtual machines are left out already.\n#\n"
+                               "# Hidden folders are left out already, and so is what /etc/ng-fsevents/exclude lists for\n"
+                               "# everyone (the disks of virtual machines, as it comes).\n#\n"
                                "# A file name, with * and ?:        *.iso\n"
                                "# A folder of the home:             KVM/\n",
                                "# Cosa il servizio delle modifiche ai file (ng-fsevents) esclude, una voce per riga.\n"
-                               "# Le cartelle nascoste e i dischi delle macchine virtuali sono già esclusi.\n#\n"
+                               "# Le cartelle nascoste sono già escluse, e così ciò che /etc/ng-fsevents/exclude elenca per\n"
+                               "# tutti (i dischi delle macchine virtuali, così come viene installato).\n#\n"
                                "# Un nome di file, con * e ?:       *.iso\n"
                                "# Una cartella della home:          KVM/\n")
                                .toUtf8());

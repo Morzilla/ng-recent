@@ -16,12 +16,16 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
+#include <QFormLayout>
+#include <QFrame>
+#include <QGridLayout>
 #include <QFile>
 #include <QLabel>
 #include <QPointer>
 #include <QPushButton>
 #include <QStandardPaths>
 #include <QUrl>
+#include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -31,6 +35,8 @@
 #include <QFileInfo>
 #include <QLocale>
 #include <QMenu>
+#include <QPainter>
+#include <QPainterPath>
 #include <QSettings>
 #include <QTimer>
 
@@ -44,7 +50,10 @@ QString tr2(const char *english, const char *italian)
 struct State {
     enum Level { Fine, Limited, Problem } level = Fine;
     QString headline;
-    QStringList lines;
+    QStringList lines; // everything, as sentences: the tool tip and the notification
+    QList<std::pair<QString, QString>> facts; // the same as "what: how much", for the options window
+    QStringList notes; // ... and what there is to explain
+    int exclusions = -1, inclusions = -1; // entries of this user's two lists as the service reads them (-1: unknown)
 };
 
 State look()
@@ -64,37 +73,53 @@ State look()
                            "ciò che i programmi modificano più in profondità nella home, né quale programma l'ha fatto.")
                     << tr2("Service: ng-fsevents (system). Start it with: systemctl enable --now ng-fsevents",
                            "Servizio: ng-fsevents (di sistema). Si avvia con: systemctl enable --now ng-fsevents");
+        state.notes = state.lines;
+        state.facts.append({tr2("File change service", "Servizio delle modifiche ai file"), tr2("not running", "non in esecuzione")});
     } else if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
         state.level = State::Problem;
         state.headline = tr2("The file change service does not answer", "Il servizio delle modifiche ai file non risponde");
         state.lines << (reply.errorMessage().isEmpty() ? tr2("No answer in time.", "Nessuna risposta in tempo.") : reply.errorMessage());
+        state.notes = state.lines;
+        state.facts.append({tr2("File change service", "Servizio delle modifiche ai file"), tr2("does not answer", "non risponde")});
     } else {
         const QVariantMap status = qdbus_cast<QVariantMap>(reply.arguments().constFirst());
         const qint64 started = status.value(QStringLiteral("started")).toLongLong();
         const qint64 overflowed = status.value(QStringLiteral("overflowed")).toLongLong();
+        state.exclusions = status.contains(QStringLiteral("exclusions")) ? status.value(QStringLiteral("exclusions")).toInt() : -1;
+        state.inclusions = status.contains(QStringLiteral("inclusions")) ? status.value(QStringLiteral("inclusions")).toInt() : -1;
         if (!status.value(QStringLiteral("watched")).toBool()) {
             state.level = State::Problem;
             state.headline = tr2("The service cannot listen to your home", "Il servizio non riesce ad ascoltare la tua home");
             state.lines << tr2("The system says: ", "Il sistema dice: ") + status.value(QStringLiteral("reason")).toString()
                         << tr2("(Some file systems cannot be listened to: a live system, a network folder.) The list still works from the dates of the files.",
                                "(Alcuni file system non si possono ascoltare: un sistema live, una cartella di rete.) La lista funziona lo stesso dalle date dei file.");
+            state.notes = state.lines;
+            state.facts.append({tr2("File change service", "Servizio delle modifiche ai file"), tr2("running, not listening to this home", "attivo, non ascolta questa home")});
         } else {
             state.headline = tr2("Recent files: everything works", "File recenti: tutto funziona");
             state.lines << tr2("File change service: running since ", "Servizio delle modifiche ai file: attivo dal ")
                     + locale.toString(QDateTime::fromSecsSinceEpoch(started), QLocale::ShortFormat);
+            state.facts.append({tr2("File change service", "Servizio delle modifiche ai file"),
+                                tr2("running since ", "attivo dal ") + locale.toString(QDateTime::fromSecsSinceEpoch(started), QLocale::ShortFormat)});
             if (overflowed > 0 && QDateTime::currentSecsSinceEpoch() - overflowed < 24 * 3600) {
                 state.level = State::Limited;
                 state.headline = tr2("Recent files: some changes were lost", "File recenti: alcune modifiche sono andate perse");
                 state.lines << tr2("Too many changes at once on ", "Troppe modifiche insieme il ") + locale.toString(QDateTime::fromSecsSinceEpoch(overflowed), QLocale::ShortFormat)
                         + tr2(": those of that moment are not in the list.", ": quelle di quel momento non sono nella lista.");
+                state.notes << state.lines.constLast();
             }
         }
         state.lines << tr2("Files in the service's journal: ", "File nel diario del servizio: ") + locale.toString(status.value(QStringLiteral("files")).toUInt())
                 + tr2(" (kept ", " (tenuti ") + QString::number(status.value(QStringLiteral("days")).toUInt()) + tr2(" days)", " giorni)");
+        state.facts.append({tr2("Files in its journal", "File nel suo diario"),
+                            locale.toString(status.value(QStringLiteral("files")).toUInt()) + tr2(", kept ", ", tenuti ")
+                                + QString::number(status.value(QStringLiteral("days")).toUInt()) + tr2(" days", " giorni")});
     }
     const QFileInfo journal(NgRecent::journalPath());
     state.lines << tr2("What programs told they did: ", "Dichiarazioni dei programmi: ")
             + (journal.exists() ? locale.formattedDataSize(journal.size()) + tr2(" (at most 400 KiB)", " (al massimo 400 KiB)") : tr2("none yet", "ancora nessuna"));
+    state.facts.append({tr2("What programs told they did", "Dichiarazioni dei programmi"),
+                        journal.exists() ? locale.formattedDataSize(journal.size()) + tr2(" of at most 400 KiB", " su 400 KiB al massimo") : tr2("none yet", "ancora nessuna")});
     return state;
 }
 }
@@ -118,7 +143,7 @@ int main(int argc, char **argv)
     QApplication::setApplicationName(QStringLiteral("ng-recent-status"));
     QApplication::setQuitOnLastWindowClosed(false);
     // one per session
-    if (!QDBusConnection::sessionBus().registerService(QStringLiteral("org.ng.RecentStatus"))) {
+    if (!qEnvironmentVariableIsSet("NG_RECENT_STATUS_SHOT") && !QDBusConnection::sessionBus().registerService(QStringLiteral("org.ng.RecentStatus"))) {
         // (the icon is there already: asked to show its options, it is told so)
         if (QCoreApplication::arguments().contains(QStringLiteral("--options"))) {
             QDBusConnection::sessionBus().call(QDBusMessage::createMethodCall(QStringLiteral("org.ng.RecentStatus"), QStringLiteral("/Status"),
@@ -131,7 +156,7 @@ int main(int argc, char **argv)
     KStatusNotifierItem item(QStringLiteral("ng-recent-status"));
     item.setCategory(KStatusNotifierItem::SystemServices);
     item.setTitle(tr2("Recent files", "File recenti"));
-    item.setIconByName(QStringLiteral("document-open-recent"));
+    item.setIconByName(QStringLiteral("ngfsevents"));
     item.setStandardActionsEnabled(true);
 
     QSettings settings(QStringLiteral("ng-recent"), QStringLiteral("status"));
@@ -144,8 +169,8 @@ int main(int argc, char **argv)
     const auto refresh = [&] {
         const State state = look();
         // (the icon itself changes: the tray draws no overlay on small icons)
-        item.setIconByName(state.level == State::Problem ? QStringLiteral("data-error") : state.level == State::Limited ? QStringLiteral("data-warning") : QStringLiteral("document-open-recent"));
-        item.setToolTip(QStringLiteral("document-open-recent"), state.headline, state.lines.join(QStringLiteral("<br/>")));
+        item.setIconByName(state.level == State::Problem ? QStringLiteral("data-error") : state.level == State::Limited ? QStringLiteral("data-warning") : QStringLiteral("ngfsevents"));
+        item.setToolTip(QStringLiteral("ngfsevents"), state.headline, state.lines.join(QStringLiteral("<br/>")));
         // (passive: the tray keeps it among the hidden icons)
         item.setStatus(state.level == State::Problem ? KStatusNotifierItem::NeedsAttention
                            : (state.level == State::Limited || !quiet) ? KStatusNotifierItem::Active : KStatusNotifierItem::Passive);
@@ -167,39 +192,172 @@ int main(int argc, char **argv)
         options = new QDialog;
         options->setAttribute(Qt::WA_DeleteOnClose);
         options->setWindowTitle(tr2("Recent files: options", "File recenti: opzioni"));
-        options->setWindowIcon(QIcon::fromTheme(QStringLiteral("document-open-recent")));
+        options->setWindowIcon(QIcon::fromTheme(QStringLiteral("ngfsevents"), QIcon::fromTheme(QStringLiteral("document-open-recent"))));
         auto *layout = new QVBoxLayout(options);
+        layout->setContentsMargins(20, 18, 20, 16);
+        layout->setSpacing(0);
         const State state = look();
-        auto *headline = new QLabel(QStringLiteral("<b>") + state.headline.toHtmlEscaped() + QStringLiteral("</b>"));
-        auto *details = new QLabel(state.lines.join(QLatin1Char('\n')));
-        details->setWordWrap(true);
-        details->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        layout->addWidget(headline);
-        layout->addWidget(details);
-        layout->addSpacing(8);
-        auto *onlyProblems = new QCheckBox(tr2("Show the icon only when something is wrong", "Mostra l'icona solo se qualcosa non va"));
-        onlyProblems->setChecked(quiet);
-        layout->addWidget(onlyProblems);
+        const QPalette palette = options->palette();
+        const auto dim = [&palette](QLabel *label) { // (the quieter text: the window's text at two thirds)
+            QColor colour = palette.color(QPalette::WindowText);
+            colour.setAlphaF(0.66);
+            QPalette quieter = label->palette();
+            quieter.setColor(QPalette::WindowText, colour);
+            label->setPalette(quieter);
+            return label;
+        };
+        const auto section = [&](const QString &title) { // a small heading over a part of the window, a line beside it
+            auto *row = new QHBoxLayout;
+            row->setSpacing(10);
+            auto *label = new QLabel(title);
+            QFont font = label->font();
+            font.setBold(true);
+            font.setPointSizeF(font.pointSizeF() * 0.92);
+            label->setFont(font);
+            dim(label);
+            auto *line = new QFrame;
+            line->setFrameShape(QFrame::HLine);
+            line->setFrameShadow(QFrame::Plain);
+            QPalette faint = line->palette();
+            QColor colour = palette.color(QPalette::WindowText);
+            colour.setAlphaF(0.18);
+            faint.setColor(QPalette::WindowText, colour);
+            line->setPalette(faint);
+            row->addWidget(label);
+            row->addWidget(line, 1);
+            layout->addSpacing(18);
+            layout->addLayout(row);
+            layout->addSpacing(8);
+        };
+
+        // the state at a glance: a mark in its colour, the sentence, then the figures
+        auto *top = new QHBoxLayout;
+        top->setSpacing(14);
+        auto *mark = new QLabel;
+        {
+            // (drawn here, not an icon of the theme: green, amber or red whatever the icons in use look like)
+            const qreal ratio = options->devicePixelRatioF();
+            QPixmap disc(QSize(40, 40) * ratio);
+            disc.setDevicePixelRatio(ratio);
+            disc.fill(Qt::transparent);
+            QPainter painter(&disc);
+            painter.setRenderHint(QPainter::Antialiasing);
+            const QColor colour = state.level == State::Problem ? QColor(0xda, 0x44, 0x53) : state.level == State::Limited ? QColor(0xf6, 0x74, 0x00) : QColor(0x27, 0xae, 0x60);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(colour);
+            painter.drawEllipse(QRectF(2, 2, 36, 36));
+            QPen pen(Qt::white, 3.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+            painter.setPen(pen);
+            painter.setBrush(Qt::NoBrush);
+            QPainterPath sign;
+            if (state.level == State::Fine) { // a tick
+                sign.moveTo(12.5, 20.5);
+                sign.lineTo(18, 26);
+                sign.lineTo(28, 14.5);
+            } else if (state.level == State::Limited) { // an exclamation mark
+                sign.moveTo(20, 11.5);
+                sign.lineTo(20, 22);
+                sign.moveTo(20, 28);
+                sign.lineTo(20, 28.1);
+            } else { // a cross
+                sign.moveTo(14, 14);
+                sign.lineTo(26, 26);
+                sign.moveTo(26, 14);
+                sign.lineTo(14, 26);
+            }
+            painter.drawPath(sign);
+            painter.end();
+            mark->setPixmap(disc);
+        }
+        mark->setFixedSize(40, 40);
+        auto *headline = new QLabel(state.headline);
+        QFont big = headline->font();
+        big.setBold(true);
+        big.setPointSizeF(big.pointSizeF() * 1.25);
+        headline->setFont(big);
+        headline->setWordWrap(true);
+        auto *under = dim(new QLabel(state.level == State::Fine ? tr2("The list also tells what programs changed, and which one did it.",
+                                                                       "La lista dice anche cosa hanno modificato i programmi, e quale.")
+                                         : state.level == State::Limited ? tr2("The list works, with less to tell.", "La lista funziona, con meno da dire.")
+                                                                         : tr2("The list works from the dates of the files only.", "La lista funziona solo dalle date dei file.")));
+        under->setWordWrap(true);
+        auto *titles = new QVBoxLayout;
+        titles->setSpacing(2);
+        titles->addWidget(headline);
+        titles->addWidget(under);
+        top->addWidget(mark, 0, Qt::AlignTop);
+        top->addLayout(titles, 1);
+        layout->addLayout(top);
+
+        section(tr2("State", "Stato"));
+        auto *facts = new QFormLayout;
+        facts->setContentsMargins(0, 0, 0, 0);
+        facts->setHorizontalSpacing(14);
+        facts->setVerticalSpacing(5);
+        facts->setLabelAlignment(Qt::AlignLeft);
+        for (const auto &fact : state.facts) {
+            auto *value = new QLabel(fact.second);
+            value->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            facts->addRow(dim(new QLabel(fact.first)), value);
+        }
+        layout->addLayout(facts);
+        for (const QString &note : state.notes) {
+            auto *text = dim(new QLabel(note));
+            text->setWordWrap(true);
+            text->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            layout->addSpacing(6);
+            layout->addWidget(text);
+        }
+
+        section(tr2("The list", "La lista"));
         QSettings listSettings(QStringLiteral("ng-recent"), QStringLiteral("list"));
         auto *showOpened = new QCheckBox(tr2("List the files that were only opened too", "Elenca anche i file soltanto aperti"));
         showOpened->setChecked(listSettings.value(QStringLiteral("ShowOpened"), false).toBool());
         layout->addWidget(showOpened);
-        // what the file change service leaves out for this user: a text file, opened in the editor
-        auto *exclusions = new QPushButton(QIcon::fromTheme(QStringLiteral("document-edit")), tr2("Files and folders to leave out…", "File e cartelle da escludere…"));
-        layout->addWidget(exclusions, 0, Qt::AlignLeft);
-        auto *hint = new QLabel(tr2("One per line: a name with * (\"*.iso\") or a folder of the home (\"KVM/\"). Read again as soon as it is saved.",
-                                    "Uno per riga: un nome con * (\"*.iso\") o una cartella della home (\"KVM/\"). Riletto appena viene salvato."));
-        hint->setWordWrap(true);
-        hint->setEnabled(false);
-        layout->addWidget(hint);
-        // ... and the opposite: with entries in it, the service records only what they name
-        auto *inclusions = new QPushButton(QIcon::fromTheme(QStringLiteral("document-edit")), tr2("Record only these…", "Registra solo questi…"));
-        layout->addWidget(inclusions, 0, Qt::AlignLeft);
-        auto *only = new QLabel(tr2("Empty: everything is recorded. With entries (\"*.docx\", \"Documents/\"), only those are.",
-                                    "Vuoto: viene registrato tutto. Con delle voci (\"*.docx\", \"Documenti/\"), solo quelle."));
-        only->setWordWrap(true);
-        only->setEnabled(false);
-        layout->addWidget(only);
+        layout->addSpacing(4);
+        auto *onlyProblems = new QCheckBox(tr2("Show the icon in the tray only when something is wrong", "Mostra l'icona nel vassoio solo se qualcosa non va"));
+        onlyProblems->setChecked(quiet);
+        layout->addWidget(onlyProblems);
+
+        // what the file change service records for this user: two text files, opened in the editor
+        section(tr2("What is recorded", "Cosa viene registrato"));
+        const auto entries = [](int count) {
+            return count < 0 ? QString() : count == 0 ? tr2("no entries", "nessuna voce") : count == 1 ? tr2("1 entry", "1 voce") : QString::number(count) + tr2(" entries", " voci");
+        };
+        auto *lists = new QGridLayout;
+        lists->setContentsMargins(0, 0, 0, 0);
+        lists->setHorizontalSpacing(14);
+        lists->setVerticalSpacing(12);
+        lists->setColumnStretch(0, 1);
+        const auto listRow = [&](int row, const QString &title, const QString &count, const QString &text) {
+            auto *name = new QLabel(count.isEmpty() ? title : title + QStringLiteral("  ·  ") + count);
+            auto *about = dim(new QLabel(text));
+            about->setWordWrap(true);
+            auto *words = new QVBoxLayout;
+            words->setSpacing(2);
+            words->addWidget(name);
+            words->addWidget(about);
+            auto *button = new QPushButton(QIcon::fromTheme(QStringLiteral("document-edit")), tr2("Edit…", "Modifica…"));
+            lists->addLayout(words, row, 0);
+            lists->addWidget(button, row, 1, Qt::AlignTop);
+            return button;
+        };
+        // (the count is of the two files together, the one for everyone and this user's)
+        auto *exclusions = listRow(0, tr2("Left out", "Esclusi"), entries(state.exclusions),
+                                   tr2("One per line: a name with * (\"*.iso\") or a folder (\"KVM/\"). Hidden things and the disks of virtual "
+                                       "machines are left out already, for everyone.",
+                                       "Uno per riga: un nome con * (\"*.iso\") o una cartella (\"KVM/\"). Le cose nascoste e i dischi delle "
+                                       "macchine virtuali sono già esclusi, per tutti."));
+        auto *inclusions = listRow(1, tr2("Only these", "Solo questi"), state.inclusions == 0 ? tr2("everything", "tutto") : entries(state.inclusions),
+                                   tr2("Empty: everything is recorded. With entries (\"*.docx\", \"Documents/\"), only those are.",
+                                       "Vuoto: viene registrato tutto. Con delle voci (\"*.docx\", \"Documenti/\"), solo quelle."));
+        layout->addLayout(lists);
+        layout->addSpacing(4);
+        auto *saved = dim(new QLabel(tr2("Both are read again as soon as they are saved.", "Entrambi vengono riletti appena salvati.")));
+        layout->addWidget(saved);
+        layout->addStretch(1);
+        layout->addSpacing(18);
+        options->setMinimumWidth(470);
         QObject::connect(inclusions, &QPushButton::clicked, options, [] {
             const QString folder = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/ng-fsevents");
             QFile file(folder + QStringLiteral("/include"));
@@ -265,12 +423,20 @@ int main(int argc, char **argv)
             refresh();
         });
         options->show();
+        // (a picture of the window, to look at it without a desktop: NG_RECENT_STATUS_SHOT=file)
+        const QString shot = qEnvironmentVariable("NG_RECENT_STATUS_SHOT");
+        if (!shot.isEmpty()) {
+            QTimer::singleShot(400, options, [&, shot] {
+                options->grab().save(shot);
+                QCoreApplication::quit();
+            });
+        }
     });
     // a click: the state said in a notification (there is no window to show)
     QObject::connect(&item, &KStatusNotifierItem::activateRequested, &app, [&] {
         refresh();
         const State state = look();
-        item.showMessage(state.headline, state.lines.join(QLatin1Char('\n')), QStringLiteral("document-open-recent"), 10000);
+        item.showMessage(state.headline, state.lines.join(QLatin1Char('\n')), QStringLiteral("ngfsevents"), 10000);
     });
 
     // at once when the service comes or goes, and every few minutes for the rest

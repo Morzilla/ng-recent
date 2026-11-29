@@ -52,7 +52,22 @@ documents, and a journal that programs can add to (`~/.local/share/ng-recent/jou
 
 ## Install
 
-The graphical installer of the NG desktop installs it: it is the tile **Recent Files**, ticked at the start, built
+**Fedora 44 and 45** ([COPR](https://copr.fedorainfracloud.org/coprs/morzilla/desktop-ng/)):
+
+```sh
+sudo dnf copr enable morzilla/desktop-ng
+sudo dnf install ng-recent
+```
+
+**Kubuntu 26.04** ([PPA](https://launchpad.net/~mori-daniele/+archive/ubuntu/desktop-ng)):
+
+```sh
+sudo add-apt-repository ppa:mori-daniele/desktop-ng
+sudo apt install ng-recent
+```
+
+The packages of Dolphin NG and Dialog NG recommend it, so it usually comes with them. Anywhere else, the graphical
+installer of the NG desktop installs it: it is the tile **Recent Files**, ticked at the start, built
 into `~/.local/ng-recent` (the list, the session service and the icon in the system tray), with nothing outside the
 home folder. From the next login "Recent Files" in Dolphin NG and Dialog NG shows it. The tile next to it, **In real
 time**, adds [ng-fsevents](https://github.com/Morzilla/ng-fsevents). What each page and each part does:

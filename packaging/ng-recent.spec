@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: CC0-1.0
-%global commit      7638e8f03cd3283f40b9587dacfa4259c40d85f3
+%global commit      7aa1c39fabed622c6f70f2f77e45e7890e4e534a
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
-%global snapdate    202611262238
+%global snapdate    202611292235
 
 Name:           ng-recent
 Version:        0.1^%{snapdate}git%{shortcommit}
@@ -18,6 +18,8 @@ BuildRequires:  kf6-rpm-macros
 BuildRequires:  qt6-qtbase-devel
 BuildRequires:  cmake(KF6KIO)
 BuildRequires:  cmake(KF6StatusNotifierItem)
+# what happened with every program closed, and which application did it
+Suggests:       ng-fsevents
 
 %description
 KDE's "Recent Files" only knows the files an application opened. ng-recent
@@ -44,8 +46,22 @@ Dialog NG show it in place of "Recent Files" when it is installed.
 %{_bindir}/ng-recent-status
 %{_datadir}/dbus-1/services/org.ng.Recent1.service
 %{_sysconfdir}/xdg/autostart/ng-recent-status.desktop
+%{_datadir}/icons/hicolor/scalable/apps/ngfsevents.svg
 %{_kf6_plugindir}/kio/ngrecent.so
 
 %changelog
+* Sun Nov 29 2026 Morzilla <3956663+Morzilla@users.noreply.github.com> - 0.1^202611292235git7aa1c39-1
+- Options: the exclusions file says what the system file already leaves out
+
+* Sun Nov 29 2026 Morzilla <3956663+Morzilla@users.noreply.github.com> - 0.1^202611292229gitfbb79fc-1
+- Options: Record only these, the list of the only things the service records
+- Names with tabs in the journal, exclusions for every source, the later of two actions, a scan that stops with its budget
+
+* Sun Nov 29 2026 Morzilla <3956663+Morzilla@users.noreply.github.com> - 0.1^202611292157git73f0bde-1
+- Asks ng-fsevents, where installed: changes made with every program closed, and the application that made them
+- Things done in one go are one entry that opens (ngrecent:/op/...); what was done by hand apart from what happened on its own
+- ng-recentd, a session service for other programs (org.ng.Recent1), and an icon in the system tray with the state
+- Opened files are left out unless asked for
+
 * Fri Nov 27 2026 Morzilla <3956663+Morzilla@users.noreply.github.com> - 0.1^202611262238git7638e8f-1
 - First package

@@ -15,6 +15,7 @@ Rules-Requires-Root: no
 Package: ng-recent
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}
+Suggests: ng-fsevents
 Description: what happened lately to files and folders, for KDE file views
  KDE's "Recent Files" only knows the files an application opened. ng-recent
  lists what happened lately to the files and folders of the user: created,

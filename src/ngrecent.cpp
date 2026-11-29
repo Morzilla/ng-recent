@@ -8,6 +8,9 @@
 #include <KIO/WorkerBase>
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QStandardPaths>
+#include <QDateTime>
 #include <QFileInfo>
 #include <QUrlQuery>
 #include <QMimeDatabase>
@@ -36,12 +39,12 @@ public:
         // itself has what the user did
         const quint64 operation = operationOf(url);
         const bool automatic = isAutomatic(url);
-        if (!url.path().isEmpty() && url.path() != QLatin1String("/") && operation == 0 && !automatic) {
+        if (!url.path().isEmpty() && url.path() != QLatin1String("/") && operation == 0 && !automatic && !isEverything(url)) {
             return KIO::WorkerResult::fail(KIO::ERR_DOES_NOT_EXIST, url.toDisplayString());
         }
         // ("?opened=1": with what was only opened, whatever the setting; a view's "Opened" filter asks so)
         const bool withOpened = QUrlQuery(url).queryItemValue(QStringLiteral("opened")) == QLatin1String("1");
-        const NgRecent::Listing listing = NgRecent::listing(14, 300, 4, withOpened);
+        const NgRecent::Listing &listing = this->listing(withOpened);
         if (operation != 0 && !listing.members.contains(operation)) {
             return KIO::WorkerResult::fail(KIO::ERR_DOES_NOT_EXIST, url.toDisplayString());
         }
@@ -61,7 +64,7 @@ public:
         int index = 0;
         for (const NgRecent::Event &event : all) {
             KIO::UDSEntry entry;
-            if ((operation != 0 || event.automatic == automatic) && fill(&entry, event, index)) {
+            if ((operation != 0 || isEverything(url) || event.automatic == automatic) && fill(&entry, event, index)) {
                 listEntry(entry);
             }
             ++index;
@@ -71,7 +74,7 @@ public:
 
     KIO::WorkerResult stat(const QUrl &url) override
     {
-        if (url.path().isEmpty() || url.path() == QLatin1String("/") || isAutomatic(url)) {
+        if (url.path().isEmpty() || url.path() == QLatin1String("/") || isAutomatic(url) || isEverything(url)) {
             const bool italian = QLocale().language() == QLocale::Italian;
             KIO::UDSEntry entry;
             entry.reserve(8);
@@ -82,11 +85,11 @@ public:
             entry.fastInsert(KIO::UDSEntry::UDS_MIME_TYPE, QStringLiteral("inode/directory"));
             entry.fastInsert(KIO::UDSEntry::UDS_ICON_NAME, QStringLiteral("document-open-recent"));
             // what the list holds, in a few figures: a view asks for this to know whether to ask for the list again
-            const NgRecent::Listing listing = NgRecent::listing();
+            const NgRecent::Listing &listing = this->listing(false);
             qint64 newest = 0, sum = 0;
             int lines = 0;
             for (const NgRecent::Event &event : listing.top) {
-                if (event.automatic == isAutomatic(url)) {
+                if (isEverything(url) || event.automatic == isAutomatic(url)) {
                     ++lines;
                     newest = qMax(newest, event.when);
                     sum += event.count + qint64(event.kind);
@@ -97,7 +100,7 @@ public:
             statEntry(entry);
             return KIO::WorkerResult::pass();
         }
-        const NgRecent::Listing listing = NgRecent::listing();
+        const NgRecent::Listing &listing = this->listing(false);
         if (const quint64 operation = operationOf(url)) {
             for (const NgRecent::Event &event : listing.top) {
                 KIO::UDSEntry entry;
@@ -124,7 +127,7 @@ public:
 
     KIO::WorkerResult mimetype(const QUrl &url) override
     {
-        if (url.path().isEmpty() || url.path() == QLatin1String("/") || operationOf(url) != 0 || isAutomatic(url)) {
+        if (url.path().isEmpty() || url.path() == QLatin1String("/") || operationOf(url) != 0 || isAutomatic(url) || isEverything(url)) {
             mimeType(QStringLiteral("inode/directory"));
             return KIO::WorkerResult::pass();
         }
@@ -132,9 +135,37 @@ public:
     }
 
 private:
+    // The list is made anew when asked for, which takes reading folders and asking the service. A view that
+    // opens asks for it many times in a row (the list, then the files of each operation, then what it holds):
+    // one made a moment ago answers them all
+    const NgRecent::Listing &listing(bool withOpened)
+    {
+        // (not when the settings changed meanwhile: an operation just hidden must be gone at once)
+        const QDateTime settings = QFileInfo(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/ng-recent/list.conf")).lastModified();
+        Kept &kept = m_kept[withOpened ? 1 : 0];
+        if (!kept.age.isValid() || kept.age.elapsed() > 3000 || kept.settings != settings) {
+            kept.listing = NgRecent::listing(14, 300, 4, withOpened);
+            kept.settings = settings;
+            kept.age.start();
+        }
+        return kept.listing;
+    }
+    struct Kept {
+        NgRecent::Listing listing;
+        QElapsedTimer age;
+        QDateTime settings;
+    };
+    Kept m_kept[2];
+
     static bool isAutomatic(const QUrl &url)
     {
         return url.path() == QLatin1String("/automatic") || url.path() == QLatin1String("/automatic/");
+    }
+
+    // "/all": what the user did and what was done on its own, together
+    static bool isEverything(const QUrl &url)
+    {
+        return url.path() == QLatin1String("/all") || url.path() == QLatin1String("/all/");
     }
 
     static quint64 operationOf(const QUrl &url)

@@ -46,7 +46,7 @@ Dialog NG show it in place of "Recent Files" when it is installed.
 %{_bindir}/ng-recent-status
 %{_datadir}/dbus-1/services/org.ng.Recent1.service
 %{_sysconfdir}/xdg/autostart/ng-recent-status.desktop
-%{_datadir}/icons/hicolor/scalable/apps/ngfsevents.svg
+%{_datadir}/icons/hicolor/scalable/apps/ngfsevents*.svg
 %{_kf6_plugindir}/kio/ngrecent.so
 
 %changelog

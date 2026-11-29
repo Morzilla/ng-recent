@@ -168,8 +168,8 @@ int main(int argc, char **argv)
     bool first = true;
     const auto refresh = [&] {
         const State state = look();
-        // (the icon itself changes: the tray draws no overlay on small icons)
-        item.setIconByName(state.level == State::Problem ? QStringLiteral("data-error") : state.level == State::Limited ? QStringLiteral("data-warning") : QStringLiteral("ngfsevents"));
+        // (the icon itself changes, to the same one with a red or an amber dot: the tray draws no overlay on small icons)
+        item.setIconByName(state.level == State::Problem ? QStringLiteral("ngfseventserror") : state.level == State::Limited ? QStringLiteral("ngfseventswarning") : QStringLiteral("ngfsevents"));
         item.setToolTip(QStringLiteral("ngfsevents"), state.headline, state.lines.join(QStringLiteral("<br/>")));
         // (passive: the tray keeps it among the hidden icons)
         item.setStatus(state.level == State::Problem ? KStatusNotifierItem::NeedsAttention

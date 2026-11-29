@@ -227,16 +227,30 @@ int main(int argc, char **argv)
             const QString folder = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/ng-fsevents");
             QFile file(folder + QStringLiteral("/exclude"));
             if (!file.exists() && QDir().mkpath(folder) && file.open(QIODevice::WriteOnly)) {
-                file.write(tr2("# What the file change service (ng-fsevents) leaves out, one entry per line.\n"
-                               "# Hidden folders are left out already, and so is what /etc/ng-fsevents/exclude lists for\n"
-                               "# everyone (the disks of virtual machines, as it comes).\n#\n"
-                               "# A file name, with * and ?:        *.iso\n"
-                               "# A folder of the home:             KVM/\n",
-                               "# Cosa il servizio delle modifiche ai file (ng-fsevents) esclude, una voce per riga.\n"
-                               "# Le cartelle nascoste sono già escluse, e così ciò che /etc/ng-fsevents/exclude elenca per\n"
-                               "# tutti (i dischi delle macchine virtuali, così come viene installato).\n#\n"
-                               "# Un nome di file, con * e ?:       *.iso\n"
-                               "# Una cartella della home:          KVM/\n")
+                file.write(tr2("# What the file change service (ng-fsevents) leaves out for you, one entry per line.\n"
+                               "#\n"
+                               "# Already left out, for every user of this computer, by the system file\n"
+                               "#     /etc/ng-fsevents/exclude\n"
+                               "# as it comes: hidden folders and hidden files, and the disks of virtual machines.\n"
+                               "# There is no need to repeat them here. To have one of them recorded, that file is the\n"
+                               "# one to change (as administrator).\n"
+                               "#\n"
+                               "# Here you add your own:\n"
+                               "#   a file name, with * and ?:          *.iso\n"
+                               "#   a folder of the home:               KVM/\n"
+                               "#   a folder's name, wherever it is:    temp-*/\n",
+                               "# Cosa il servizio delle modifiche ai file (ng-fsevents) esclude per te, una voce per riga.\n"
+                               "#\n"
+                               "# Già esclusi, per tutti gli utenti di questo computer, dal file di sistema\n"
+                               "#     /etc/ng-fsevents/exclude\n"
+                               "# così come viene installato: cartelle e file nascosti, e i dischi delle macchine virtuali.\n"
+                               "# Non serve ripeterli qui. Per farne registrare uno va modificato quel file\n"
+                               "# (come amministratore).\n"
+                               "#\n"
+                               "# Qui aggiungi le tue:\n"
+                               "#   un nome di file, con * e ?:         *.iso\n"
+                               "#   una cartella della home:            KVM/\n"
+                               "#   un nome di cartella, ovunque sia:   temp-*/\n")
                                .toUtf8());
                 file.close();
             }

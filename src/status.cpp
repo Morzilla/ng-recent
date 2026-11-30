@@ -54,6 +54,7 @@ struct State {
     QList<std::pair<QString, QString>> facts; // the same as "what: how much", for the options window
     QStringList notes; // ... and what there is to explain
     int exclusions = -1, inclusions = -1; // entries of this user's two lists as the service reads them (-1: unknown)
+    QString service; // the version of the file change service, where it answers
 };
 
 State look()
@@ -87,6 +88,7 @@ State look()
         const qint64 overflowed = status.value(QStringLiteral("overflowed")).toLongLong();
         state.exclusions = status.contains(QStringLiteral("exclusions")) ? status.value(QStringLiteral("exclusions")).toInt() : -1;
         state.inclusions = status.contains(QStringLiteral("inclusions")) ? status.value(QStringLiteral("inclusions")).toInt() : -1;
+        state.service = status.value(QStringLiteral("version")).toString();
         if (!status.value(QStringLiteral("watched")).toBool()) {
             state.level = State::Problem;
             state.headline = tr2("The service cannot listen to your home", "Il servizio non riesce ad ascoltare la tua home");
@@ -122,6 +124,73 @@ State look()
                         journal.exists() ? locale.formattedDataSize(journal.size()) + tr2(" of at most 400 KiB", " su 400 KiB al massimo") : tr2("none yet", "ancora nessuna")});
     return state;
 }
+}
+
+// "Info": what this is, in plain words, what it keeps and what it does not, where its files are and where it comes
+// from. One window for the list (ng-recent) and for the service behind it (ng-fsevents): to the user they are one thing
+QDialog *showInfo(QWidget *parent, const State &state)
+{
+    auto *info = new QDialog(parent);
+    info->setAttribute(Qt::WA_DeleteOnClose);
+    info->setWindowTitle(tr2("Recent files: about", "File recenti: informazioni"));
+    info->setWindowIcon(QIcon::fromTheme(QStringLiteral("ngfsevents"), QIcon::fromTheme(QStringLiteral("document-open-recent"))));
+    auto *layout = new QVBoxLayout(info);
+    layout->setContentsMargins(22, 20, 22, 16);
+    layout->setSpacing(12);
+    const QString service = state.service.isEmpty() ? tr2("not running", "non in esecuzione") : state.service;
+    const QString home = QStringLiteral("~/.config/ng-fsevents/");
+    const QString text = tr2(
+        "<h3>Recent Files</h3>"
+        "<p>The list of what happened lately to your files, shown by Dolphin NG and by the Open/Save window "
+        "(Dialog NG): what was made, modified, downloaded, and with which application.</p>"
+        "<p><b>Two parts work for it.</b><br>"
+        "<b>ng-recent</b> (version %1) builds the list. It runs as you, only when the list is looked at, and by itself "
+        "it reads the dates of the files in your folders.<br>"
+        "<b>ng-fsevents</b> (version %2) is a system service, optional. It asks the kernel which files change anywhere "
+        "in your home, also with every program closed, and tells which program changed them.</p>"
+        "<p><b>What the service keeps.</b> The names of the files that changed, when, and the program: never what is "
+        "in a file. Its journal lasts 14 days and each user gets only their own entries. Nothing leaves this "
+        "computer.</p>"
+        "<p><b>What it leaves out.</b> For everyone: <code>/etc/ng-fsevents/exclude</code> (hidden files and folders, "
+        "the disks of virtual machines, as it comes). For you: <code>%3exclude</code>, and "
+        "<code>%3include</code> to record only some things. Both are a button away in the options.</p>"
+        "<p><b>Where it cannot work.</b> A home folder on a network share, on FUSE or on the overlay of a live "
+        "system cannot be watched as a whole: the list then works from the dates of the files alone.</p>"
+        "<p>Free software by Morzilla, written with Claude (Anthropic); LGPL-2.1-or-later.<br>"
+        "<a href=\"https://github.com/Morzilla/ng-recent\">github.com/Morzilla/ng-recent</a> · "
+        "<a href=\"https://github.com/Morzilla/ng-fsevents\">github.com/Morzilla/ng-fsevents</a></p>",
+        "<h3>File recenti</h3>"
+        "<p>La lista di ciò che è successo di recente ai tuoi file, mostrata da Dolphin NG e dalla finestra Apri/Salva "
+        "(Dialog NG): cosa è stato creato, modificato, scaricato, e con quale applicazione.</p>"
+        "<p><b>Ci lavorano due parti.</b><br>"
+        "<b>ng-recent</b> (versione %1) costruisce la lista. Gira come te, solo quando la lista viene guardata, e da "
+        "solo legge le date dei file nelle tue cartelle.<br>"
+        "<b>ng-fsevents</b> (versione %2) è un servizio di sistema, facoltativo. Chiede al kernel quali file cambiano "
+        "in tutta la tua home, anche a programmi chiusi, e dice quale programma li ha cambiati.</p>"
+        "<p><b>Cosa tiene il servizio.</b> I nomi dei file cambiati, quando, e il programma: mai il contenuto di un "
+        "file. Il suo diario dura 14 giorni e ogni utente riceve solo le proprie voci. Niente esce da questo "
+        "computer.</p>"
+        "<p><b>Cosa lascia fuori.</b> Per tutti: <code>/etc/ng-fsevents/exclude</code> (file e cartelle nascosti, "
+        "dischi delle macchine virtuali, così come viene installato). Per te: <code>%3exclude</code>, e "
+        "<code>%3include</code> per registrare solo alcune cose. Entrambi si aprono dai pulsanti delle opzioni.</p>"
+        "<p><b>Dove non può funzionare.</b> Una home su una condivisione di rete, su FUSE o sull'overlay di un "
+        "sistema live non si può osservare per intero: la lista allora funziona solo dalle date dei file.</p>"
+        "<p>Software libero di Morzilla, scritto con Claude (Anthropic); LGPL-2.1-or-later.<br>"
+        "<a href=\"https://github.com/Morzilla/ng-recent\">github.com/Morzilla/ng-recent</a> · "
+        "<a href=\"https://github.com/Morzilla/ng-fsevents\">github.com/Morzilla/ng-fsevents</a></p>")
+                             .arg(QStringLiteral(NG_RECENT_VERSION), service.toHtmlEscaped(), home);
+    auto *label = new QLabel(text);
+    label->setTextFormat(Qt::RichText);
+    label->setWordWrap(true);
+    label->setOpenExternalLinks(true);
+    label->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    label->setMinimumWidth(480);
+    layout->addWidget(label);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, info, &QDialog::close);
+    layout->addWidget(buttons);
+    info->show();
+    return info;
 }
 
 class Remote : public QObject
@@ -162,6 +231,10 @@ int main(int argc, char **argv)
     QSettings settings(QStringLiteral("ng-recent"), QStringLiteral("status"));
     QAction *refreshAction = item.contextMenu()->addAction(QIcon::fromTheme(QStringLiteral("view-refresh")), tr2("Check again", "Controlla di nuovo"));
     QAction *optionsAction = item.contextMenu()->addAction(QIcon::fromTheme(QStringLiteral("configure")), tr2("Options…", "Opzioni…"));
+    QAction *infoAction = item.contextMenu()->addAction(QIcon::fromTheme(QStringLiteral("help-about")), tr2("About…", "Informazioni…"));
+    QObject::connect(infoAction, &QAction::triggered, &app, [] {
+        showInfo(nullptr, look());
+    });
     bool quiet = settings.value(QStringLiteral("OnlyProblems"), false).toBool();
 
     State::Level shown = State::Fine;
@@ -380,6 +453,12 @@ int main(int argc, char **argv)
             QDesktopServices::openUrl(QUrl::fromLocalFile(file.fileName()));
         });
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+        // (what all of this is and what it keeps, a click away from where one decides about it)
+        QPushButton *about = buttons->addButton(tr2("Info", "Info"), QDialogButtonBox::HelpRole);
+        about->setIcon(QIcon::fromTheme(QStringLiteral("help-about")));
+        QObject::connect(about, &QPushButton::clicked, options, [options, state] {
+            showInfo(options, state);
+        });
         layout->addWidget(buttons);
         QObject::connect(exclusions, &QPushButton::clicked, options, [] {
             const QString folder = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/ng-fsevents");
@@ -426,8 +505,10 @@ int main(int argc, char **argv)
         // (a picture of the window, to look at it without a desktop: NG_RECENT_STATUS_SHOT=file)
         const QString shot = qEnvironmentVariable("NG_RECENT_STATUS_SHOT");
         if (!shot.isEmpty()) {
-            QTimer::singleShot(400, options, [&, shot] {
-                options->grab().save(shot);
+            // (a file name with "info" in it: the picture is of the Info window)
+            QWidget *pictured = shot.contains(QLatin1String("info")) ? static_cast<QWidget *>(showInfo(options, state)) : options.data();
+            QTimer::singleShot(400, options, [pictured, shot] {
+                pictured->grab().save(shot);
                 QCoreApplication::quit();
             });
         }

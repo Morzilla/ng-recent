@@ -9,7 +9,7 @@ a file another program made, a new folder: none of them is there, so the next "O
 cannot offer them. This list has them. [Dolphin NG](https://github.com/Morzilla/dolphin-ng) and
 [Dialog NG](https://github.com/Morzilla/dialog-ng) show it in place of "Recent Files" when it is installed.
 
-![The list in Dolphin NG: downloaded with Firefox, modified with KWrite and Gwenview, new files](docs/recent-list.png)
+![The list in Dolphin NG: modified with KWrite, new files made with Ark, operations on many files gathered into one](docs/recent-list.png)
 
 It comes in three parts, and only the first is needed:
 
@@ -23,7 +23,7 @@ programs changed anywhere in the home, and which program it was.
 
 | In Dolphin NG | In every application's Open window (Dialog NG) |
 |---|---|
-| <img src="docs/recent-list.png" width="430" alt="The recent list in Dolphin NG's details view"> | <img src="docs/recent-dialog.png" width="430" alt="The recent list in the Open window: the event and the application under each name"> |
+| <img src="docs/recent-list.png" width="430" alt="The recent list in Dolphin NG"> | <img src="docs/recent-dialog.png" width="430" alt="The recent list in the Open window: the event and the application under each name"> |
 
 ## What it lists
 

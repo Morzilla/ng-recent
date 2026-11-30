@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: CC0-1.0
-%global commit      3c50bbee7d21f1874a5c039ea9e2064f96bd6631
+%global commit      b0f47f13c006a3971649332f1cf68522d91ccd01
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
-%global snapdate    202611292309
+%global snapdate    202611301343
 
 Name:           ng-recent
 Version:        0.1^%{snapdate}git%{shortcommit}
@@ -50,6 +50,9 @@ Dialog NG show it in place of "Recent Files" when it is installed.
 %{_kf6_plugindir}/kio/ngrecent.so
 
 %changelog
+* Mon Nov 30 2026 Morzilla <3956663+Morzilla@users.noreply.github.com> - 0.1^202611301343gitb0f47f1-1
+- Options: an Info button, About in the tray menu
+
 * Mon Nov 30 2026 Morzilla <3956663+Morzilla@users.noreply.github.com> - 0.1^202611292309git3c50bbe-1
 - Options: a tidier window with the state at a glance
 - An icon of its own in the tray (a lens on a file), with a red or amber dot when something is wrong

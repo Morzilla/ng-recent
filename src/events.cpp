@@ -196,6 +196,54 @@ struct Collector {
     QHash<QString, qint64> toldAt; // when the action a line shows was said, where the line has a later time
     QHash<quint64, Operation> operations;
     bool showOpened = false;
+    bool serviceAnswered = false; // the ng-fsevents service said what it knows (it tells which files were changed in one go)
+
+    // Without the service nobody says what was done in one go: it is guessed from the dates. Files of one folder
+    // made or changed one right after the other (an archive unpacked there, a batch of pictures saved, a folder
+    // copied) are one operation, when they are \a atLeast or more. Downloads stay lines of their own: each one was
+    // asked for. The number of a guessed operation has its top bit set (the service counts from 1) and comes from
+    // the folder and the first moment, so that a view asking again for "its files" finds the same one
+    void guessOperations(int atLeast)
+    {
+        const qint64 gap = 20000; // (milliseconds between one file and the next of the same go)
+        QHash<QString, QList<Event *>> byFolder;
+        for (auto it = newest.begin(); it != newest.end(); ++it) {
+            if (it->folder || it->operation != 0 || !(it->kind == Created || it->kind == Modified || it->kind == Added)) {
+                continue;
+            }
+            byFolder[it->path.left(it->path.lastIndexOf(QLatin1Char('/')))].append(&*it);
+        }
+        for (auto it = byFolder.begin(); it != byFolder.end(); ++it) {
+            QList<Event *> &files = it.value();
+            if (files.size() < atLeast) {
+                continue;
+            }
+            std::sort(files.begin(), files.end(), [](const Event *a, const Event *b) {
+                return a->when < b->when;
+            });
+            int from = 0;
+            for (int i = 1; i <= files.size(); ++i) {
+                if (i < files.size() && files.at(i)->when - files.at(i - 1)->when <= gap) {
+                    continue;
+                }
+                if (i - from >= atLeast) {
+                    Operation operation;
+                    operation.folder = it.key();
+                    operation.first = files.at(from)->when;
+                    operation.last = files.at(i - 1)->when;
+                    operation.count = i - from;
+                    const quint64 id = (quint64(1) << 63) | ((quint64(qHash(it.key(), size_t(0))) ^ quint64(operation.first)) & ~(quint64(1) << 63));
+                    for (int k = from; k < i; ++k) {
+                        Event *file = files.at(k);
+                        operation.kinds |= file->kind == Created ? 1 : file->kind == Added ? 4 : 2;
+                        file->operation = id;
+                    }
+                    operations.insert(id, operation);
+                }
+                from = i;
+            }
+        }
+    }
 
     // hidden files and unfinished downloads are not in the list, whichever source knows of them
     static bool leftOut(const QString &path)
@@ -376,6 +424,7 @@ struct Collector {
         if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
             return; // (not installed, or not running: the list is made without it)
         }
+        serviceAnswered = true;
         const QDBusArgument list = reply.arguments().constFirst().value<QDBusArgument>();
         // (the last field was a count in the service's first version, and is the operation now)
         const bool withOperations = reply.signature() == QLatin1String("a(sxusst)");
@@ -588,6 +637,9 @@ Listing listing(int days, int limit, int groupFrom, bool withOpened)
 {
     Collector collector;
     collect(collector, days, withOpened);
+    if (!collector.serviceAnswered && !qEnvironmentVariableIsSet("NG_RECENT_NO_GUESS")) {
+        collector.guessOperations(groupFrom);
+    }
     Listing result;
     // the operations worth one line: of several files
     QHash<quint64, Operation> grouped;
@@ -655,6 +707,13 @@ Listing listing(int days, int limit, int groupFrom, bool withOpened)
         group.when = it->last;
         group.operation = it.key();
         group.count = it->count;
+        if (it.key() >> 63) {
+            // (a guessed operation: what lies in its folder and changed meanwhile came in too, a subfolder's files
+            // among them: the number is of the files behind the line)
+            group.count = int(std::count_if(members.cbegin(), members.cend(), [](const Event &member) {
+                return !member.folder;
+            }));
+        }
         group.made = (it->kinds & 1) ? 1 : (it->kinds & 4) ? 2 : 0;
         group.by = it->by;
         group.automatic = it->kinds & 32;

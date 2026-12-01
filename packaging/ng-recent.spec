@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: CC0-1.0
-%global commit      40503c87951da78b8d22c82eb3e08fa8b4d3e8c9
+%global commit      ba62928fd70fca3b3c95358403fa0a1f92ac0b11
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
-%global snapdate    202611301626
+%global snapdate    202612011013
 
 Name:           ng-recent
 Version:        0.1^%{snapdate}git%{shortcommit}
@@ -50,6 +50,9 @@ Dialog NG show it in place of "Recent Files" when it is installed.
 %{_kf6_plugindir}/kio/ngrecent.so
 
 %changelog
+* Tue Dec 01 2026 Morzilla <3956663+Morzilla@users.noreply.github.com> - 0.1^202612011013gitba62928-1
+- Status: a service that is not installed is said so, not given a command to start it
+
 * Mon Nov 30 2026 Morzilla <3956663+Morzilla@users.noreply.github.com> - 0.1^202611301626git40503c8-1
 - Files changed in one go are one line also without the ng-fsevents service
 

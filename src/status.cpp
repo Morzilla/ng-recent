@@ -66,16 +66,30 @@ State look()
     const QDBusMessage reply = QDBusConnection::systemBus().call(call, QDBus::Block, 1500);
     const bool running = QDBusConnection::systemBus().interface()->isServiceRegistered(QStringLiteral("org.ng.FsEvents1"));
     if (!running) {
+        // (is it there at all? The service is a part of its own, and a command to start what is not installed helps
+        // nobody: systemd's units of packages, of the installer, and of an administrator)
+        bool installed = false;
+        for (const char *dir : {"/etc/systemd/system", "/usr/local/lib/systemd/system", "/usr/lib/systemd/system", "/lib/systemd/system"}) {
+            installed = installed || QFileInfo::exists(QLatin1String(dir) + QLatin1String("/ng-fsevents.service"));
+        }
         state.level = State::Limited;
-        state.headline = tr2("The file change service is not running", "Il servizio delle modifiche ai file non è in esecuzione");
+        state.headline = installed ? tr2("The file change service is not running", "Il servizio delle modifiche ai file non è in esecuzione")
+                                   : tr2("The file change service is not installed", "Il servizio delle modifiche ai file non è installato");
         state.lines << tr2("The list of recent files still works, from the dates of the files in your folders. It does not see "
                            "what programs change deeper in the home, nor which program did it.",
                            "La lista dei file recenti funziona lo stesso, dalle date dei file nelle tue cartelle. Non vede "
-                           "ciò che i programmi modificano più in profondità nella home, né quale programma l'ha fatto.")
-                    << tr2("Service: ng-fsevents (system). Start it with: systemctl enable --now ng-fsevents",
-                           "Servizio: ng-fsevents (di sistema). Si avvia con: systemctl enable --now ng-fsevents");
+                           "ciò che i programmi modificano più in profondità nella home, né quale programma l'ha fatto.");
+        if (installed) {
+            state.lines << tr2("Service: ng-fsevents (system). Start it with: sudo systemctl enable --now ng-fsevents",
+                               "Servizio: ng-fsevents (di sistema). Si avvia con: sudo systemctl enable --now ng-fsevents");
+        } else {
+            state.lines << tr2("It is a part of its own: the package ng-fsevents (Fedora, Ubuntu), or \"Recent Files in real time\" in the "
+                               "Breeze NG installer (--only fsevents), which says at the end if it could not install it and why.",
+                               "È una parte a sé: il pacchetto ng-fsevents (Fedora, Ubuntu), oppure \"File recenti in tempo reale\" "
+                               "nell'installer di Breeze NG (--only fsevents), che alla fine dice se non è riuscito a installarlo e perché.");
+        }
         state.notes = state.lines;
-        state.facts.append({tr2("File change service", "Servizio delle modifiche ai file"), tr2("not running", "non in esecuzione")});
+        state.facts.append({tr2("File change service", "Servizio delle modifiche ai file"), installed ? tr2("not running", "non in esecuzione") : tr2("not installed", "non installato")});
     } else if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
         state.level = State::Problem;
         state.headline = tr2("The file change service does not answer", "Il servizio delle modifiche ai file non risponde");

@@ -49,6 +49,7 @@ QString tr2(const char *english, const char *italian)
 
 struct State {
     enum Level { Fine, Limited, Problem } level = Fine;
+    bool absent = false; // the service is not installed at all: a part one may well do without, nothing to call for
     QString headline;
     QStringList lines; // everything, as sentences: the tool tip and the notification
     QList<std::pair<QString, QString>> facts; // the same as "what: how much", for the options window
@@ -73,6 +74,7 @@ State look()
             installed = installed || QFileInfo::exists(QLatin1String(dir) + QLatin1String("/ng-fsevents.service"));
         }
         state.level = State::Limited;
+        state.absent = !installed;
         state.headline = installed ? tr2("The file change service is not running", "Il servizio delle modifiche ai file non è in esecuzione")
                                    : tr2("The file change service is not installed", "Il servizio delle modifiche ai file non è installato");
         state.lines << tr2("The list of recent files still works, from the dates of the files in your folders. It does not see "
@@ -83,10 +85,12 @@ State look()
             state.lines << tr2("Service: ng-fsevents (system). Start it with: sudo systemctl enable --now ng-fsevents",
                                "Servizio: ng-fsevents (di sistema). Si avvia con: sudo systemctl enable --now ng-fsevents");
         } else {
-            state.lines << tr2("It is a part of its own: the package ng-fsevents (Fedora, Ubuntu), or \"Recent Files in real time\" in the "
-                               "Breeze NG installer (--only fsevents), which says at the end if it could not install it and why.",
-                               "È una parte a sé: il pacchetto ng-fsevents (Fedora, Ubuntu), oppure \"File recenti in tempo reale\" "
-                               "nell'installer di Breeze NG (--only fsevents), che alla fine dice se non è riuscito a installarlo e perché.");
+            state.lines << tr2("It is an optional part of its own. To add it: sudo dnf install ng-fsevents (Fedora), sudo apt install "
+                               "ng-fsevents (Ubuntu), or \"Recent Files in real time\" in the Breeze NG installer (--only fsevents), "
+                               "which says at the end if it could not install it and why.",
+                               "È una parte a sé, facoltativa. Per aggiungerla: sudo dnf install ng-fsevents (Fedora), sudo apt install "
+                               "ng-fsevents (Ubuntu), oppure \"File recenti in tempo reale\" nell'installer di Breeze NG (--only fsevents), "
+                               "che alla fine dice se non è riuscito a installarlo e perché.");
         }
         state.notes = state.lines;
         state.facts.append({tr2("File change service", "Servizio delle modifiche ai file"), installed ? tr2("not running", "non in esecuzione") : tr2("not installed", "non installato")});
@@ -259,7 +263,11 @@ int main(int argc, char **argv)
         item.setIconByName(state.level == State::Problem ? QStringLiteral("ngfseventserror") : state.level == State::Limited ? QStringLiteral("ngfseventswarning") : QStringLiteral("ngfsevents"));
         item.setToolTip(QStringLiteral("ngfsevents"), state.headline, state.lines.join(QStringLiteral("<br/>")));
         // (passive: the tray keeps it among the hidden icons)
+        // (a service that was never installed is not something to call for at every login: the icon stays among the
+        // hidden ones, with its amber dot and what to do in its tooltip. It stood in the tray after every restart,
+        // telling to start a unit that was not there: two people asked how to get rid of it)
         item.setStatus(state.level == State::Problem ? KStatusNotifierItem::NeedsAttention
+                           : state.absent ? KStatusNotifierItem::Passive
                            : (state.level == State::Limited || !quiet) ? KStatusNotifierItem::Active : KStatusNotifierItem::Passive);
         if (!first && state.level != shown && state.level == State::Problem) {
             item.showMessage(state.headline, state.lines.value(0), QStringLiteral("dialog-warning"), 8000);

@@ -33,6 +33,7 @@
 #include <QDBusServiceWatcher>
 #include <QDateTime>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QLocale>
 #include <QMenu>
 #include <QPainter>
@@ -437,6 +438,7 @@ int main(int argc, char **argv)
             words->addWidget(name);
             words->addWidget(about);
             auto *button = new QPushButton(QIcon::fromTheme(QStringLiteral("document-edit")), tr2("Edit…", "Modifica…"));
+            button->setProperty("ngTitle", QVariant::fromValue<QObject *>(name)); // (the line with the count, to update it)
             lists->addLayout(words, row, 0);
             lists->addWidget(button, row, 1, Qt::AlignTop);
             return button;
@@ -472,6 +474,29 @@ int main(int argc, char **argv)
                                    "Telegram's downloads are there already, for everyone.",
                                    "Cartelle registrate anche se nascoste o escluse, dove i programmi tengono file tuoi (\"~/.var/app/*/Downloads/\"). "
                                    "I download di Telegram ci sono già, per tutti."));
+        // (the count follows the user's file: saved in the editor while this window is open, it said "no entries" still)
+        {
+            const QString folder = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/ng-fsevents");
+            QDir().mkpath(folder);
+            auto *watcher = new QFileSystemWatcher(options);
+            watcher->addPath(folder);
+            if (QFileInfo::exists(folder + QStringLiteral("/always"))) {
+                watcher->addPath(folder + QStringLiteral("/always"));
+            }
+            auto *title = qobject_cast<QLabel *>(always->property("ngTitle").value<QObject *>());
+            const auto recount = [watcher, folder, title, keptCount, entries] {
+                // (an editor saves by putting a new file in place of the old one: watched again each time)
+                const QString file = folder + QStringLiteral("/always");
+                if (QFileInfo::exists(file) && !watcher->files().contains(file)) {
+                    watcher->addPath(file);
+                }
+                if (title) {
+                    title->setText(tr2("Recorded all the same", "Registrati comunque") + QStringLiteral("  ·  ") + entries(keptCount()));
+                }
+            };
+            QObject::connect(watcher, &QFileSystemWatcher::fileChanged, options, recount);
+            QObject::connect(watcher, &QFileSystemWatcher::directoryChanged, options, recount);
+        }
         layout->addLayout(lists);
         layout->addSpacing(4);
         auto *saved = dim(new QLabel(tr2("They are read again as soon as they are saved.", "Vengono riletti appena salvati.")));

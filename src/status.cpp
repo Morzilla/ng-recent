@@ -456,7 +456,7 @@ int main(int argc, char **argv)
         const auto keptCount = [] {
             int count = 0;
             const QStringList files = {QStringLiteral("/etc/ng-fsevents/always"),
-                                       QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/ng-fsevents/always")};
+                                       QDir::homePath() + QStringLiteral("/.config/ng-fsevents/always")};
             for (const QString &name : files) {
                 QFile file(name);
                 if (file.open(QIODevice::ReadOnly)) {
@@ -476,7 +476,7 @@ int main(int argc, char **argv)
                                    "I download di Telegram ci sono già, per tutti."));
         // (the count follows the user's file: saved in the editor while this window is open, it said "no entries" still)
         {
-            const QString folder = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/ng-fsevents");
+            const QString folder = QDir::homePath() + QStringLiteral("/.config/ng-fsevents");
             QDir().mkpath(folder);
             auto *watcher = new QFileSystemWatcher(options);
             watcher->addPath(folder);
@@ -505,7 +505,7 @@ int main(int argc, char **argv)
         layout->addSpacing(18);
         options->setMinimumWidth(470);
         QObject::connect(inclusions, &QPushButton::clicked, options, [] {
-            const QString folder = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/ng-fsevents");
+            const QString folder = QDir::homePath() + QStringLiteral("/.config/ng-fsevents");
             QFile file(folder + QStringLiteral("/include"));
             if (!file.exists() && QDir().mkpath(folder) && file.open(QIODevice::WriteOnly)) {
                 file.write(tr2("# The only things the file change service (ng-fsevents) records, one entry per line.\n"
@@ -526,7 +526,7 @@ int main(int argc, char **argv)
             QDesktopServices::openUrl(QUrl::fromLocalFile(file.fileName()));
         });
         QObject::connect(always, &QPushButton::clicked, options, [] {
-            const QString folder = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/ng-fsevents");
+            const QString folder = QDir::homePath() + QStringLiteral("/.config/ng-fsevents");
             QFile file(folder + QStringLiteral("/always"));
             if (!file.exists() && QDir().mkpath(folder) && file.open(QIODevice::WriteOnly)) {
                 file.write(tr2("# Folders the file change service (ng-fsevents) records for you all the same, even though they\n"
@@ -565,7 +565,7 @@ int main(int argc, char **argv)
         });
         layout->addWidget(buttons);
         QObject::connect(exclusions, &QPushButton::clicked, options, [] {
-            const QString folder = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/ng-fsevents");
+            const QString folder = QDir::homePath() + QStringLiteral("/.config/ng-fsevents");
             QFile file(folder + QStringLiteral("/exclude"));
             if (!file.exists() && QDir().mkpath(folder) && file.open(QIODevice::WriteOnly)) {
                 file.write(tr2("# What the file change service (ng-fsevents) leaves out for you, one entry per line.\n"

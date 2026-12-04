@@ -171,7 +171,9 @@ QDialog *showInfo(QWidget *parent, const State &state)
         "computer.</p>"
         "<p><b>What it leaves out.</b> For everyone: <code>/etc/ng-fsevents/exclude</code> (hidden files and folders, "
         "the disks of virtual machines, as it comes). For you: <code>%3exclude</code>, and "
-        "<code>%3include</code> to record only some things. Both are a button away in the options.</p>"
+        "<code>%3include</code> to record only some things, <code>%3always</code> for hidden folders where programs keep "
+        "files of yours (Telegram's downloads are there already, in <code>/etc/ng-fsevents/always</code>). All a button "
+        "away in the options.</p>"
         "<p><b>Where it cannot work.</b> A home folder on a network share, on FUSE or on the overlay of a live "
         "system cannot be watched as a whole: the list then works from the dates of the files alone.</p>"
         "<p>Free software by Morzilla, written with Claude (Anthropic); LGPL-2.1-or-later.<br>"
@@ -190,7 +192,9 @@ QDialog *showInfo(QWidget *parent, const State &state)
         "computer.</p>"
         "<p><b>Cosa lascia fuori.</b> Per tutti: <code>/etc/ng-fsevents/exclude</code> (file e cartelle nascosti, "
         "dischi delle macchine virtuali, così come viene installato). Per te: <code>%3exclude</code>, e "
-        "<code>%3include</code> per registrare solo alcune cose. Entrambi si aprono dai pulsanti delle opzioni.</p>"
+        "<code>%3include</code> per registrare solo alcune cose, <code>%3always</code> per le cartelle nascoste in cui i "
+        "programmi tengono file tuoi (quelle dei download di Telegram ci sono già, in <code>/etc/ng-fsevents/always</code>). "
+        "Si aprono tutti dai pulsanti delle opzioni.</p>"
         "<p><b>Dove non può funzionare.</b> Una home su una condivisione di rete, su FUSE o sull'overlay di un "
         "sistema live non si può osservare per intero: la lista allora funziona solo dalle date dei file.</p>"
         "<p>Software libero di Morzilla, scritto con Claude (Anthropic); LGPL-2.1-or-later.<br>"
@@ -446,9 +450,30 @@ int main(int argc, char **argv)
         auto *inclusions = listRow(1, tr2("Only these", "Solo questi"), state.inclusions == 0 ? tr2("everything", "tutto") : entries(state.inclusions),
                                    tr2("Empty: everything is recorded. With entries (\"*.docx\", \"Documents/\"), only those are.",
                                        "Vuoto: viene registrato tutto. Con delle voci (\"*.docx\", \"Documenti/\"), solo quelle."));
+        // (the folders recorded all the same: counted here from the two files, the one for everyone and this user's)
+        const auto keptCount = [] {
+            int count = 0;
+            for (const QString &name : {QStringLiteral("/etc/ng-fsevents/always"),
+                                        QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/ng-fsevents/always")}) {
+                QFile file(name);
+                if (file.open(QIODevice::ReadOnly)) {
+                    const QList<QByteArray> lines = file.readAll().split('\n');
+                    for (const QByteArray &line : lines) {
+                        const QByteArray entry = line.trimmed();
+                        count += !entry.isEmpty() && !entry.startsWith('#');
+                    }
+                }
+            }
+            return count;
+        };
+        auto *always = listRow(2, tr2("Recorded all the same", "Registrati comunque"), entries(keptCount()),
+                               tr2("Folders recorded even though hidden or left out, where programs keep files of yours (\"~/.var/app/*/Downloads/\"). "
+                                   "Telegram's downloads are there already, for everyone.",
+                                   "Cartelle registrate anche se nascoste o escluse, dove i programmi tengono file tuoi (\"~/.var/app/*/Downloads/\"). "
+                                   "I download di Telegram ci sono già, per tutti."));
         layout->addLayout(lists);
         layout->addSpacing(4);
-        auto *saved = dim(new QLabel(tr2("Both are read again as soon as they are saved.", "Entrambi vengono riletti appena salvati.")));
+        auto *saved = dim(new QLabel(tr2("They are read again as soon as they are saved.", "Vengono riletti appena salvati.")));
         layout->addWidget(saved);
         layout->addStretch(1);
         layout->addSpacing(18);
@@ -469,6 +494,37 @@ int main(int argc, char **argv)
                                "# Un nome di file, con * e ?:       *.docx\n"
                                "# Una cartella della home:          Documenti/\n"
                                "# Con nomi e cartelle insieme, un file deve corrispondere a uno di ciascuno.\n")
+                               .toUtf8());
+                file.close();
+            }
+            QDesktopServices::openUrl(QUrl::fromLocalFile(file.fileName()));
+        });
+        QObject::connect(always, &QPushButton::clicked, options, [] {
+            const QString folder = QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/ng-fsevents");
+            QFile file(folder + QStringLiteral("/always"));
+            if (!file.exists() && QDir().mkpath(folder) && file.open(QIODevice::WriteOnly)) {
+                file.write(tr2("# Folders the file change service (ng-fsevents) records for you all the same, even though they\n"
+                               "# are hidden or left out: places where programs keep files that are your own.\n"
+                               "#\n"
+                               "# Already recorded, for every user of this computer, by the system file\n"
+                               "#     /etc/ng-fsevents/always\n"
+                               "# as it comes: Telegram's downloads and the Downloads folder of any Flatpak application.\n"
+                               "#\n"
+                               "# Here you add your own, one folder a line (of the home, or absolute). A * or ? stands for\n"
+                               "# any name within one part of the path:\n"
+                               "#   ~/.var/app/com.example.App/data/files/\n"
+                               "#   ~/.local/share/*/attachments/\n",
+                               "# Cartelle che il servizio delle modifiche ai file (ng-fsevents) registra comunque per te, anche\n"
+                               "# se sono nascoste o escluse: posti in cui i programmi tengono file che sono tuoi.\n"
+                               "#\n"
+                               "# Già registrate, per tutti gli utenti di questo computer, dal file di sistema\n"
+                               "#     /etc/ng-fsevents/always\n"
+                               "# così come viene installato: i download di Telegram e la cartella Downloads di ogni app Flatpak.\n"
+                               "#\n"
+                               "# Qui aggiungi le tue, una cartella per riga (della home, o assoluta). Un * o ? vale per\n"
+                               "# qualsiasi nome dentro una parte del percorso:\n"
+                               "#   ~/.var/app/com.example.App/data/files/\n"
+                               "#   ~/.local/share/*/attachments/\n")
                                .toUtf8());
                 file.close();
             }

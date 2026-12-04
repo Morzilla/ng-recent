@@ -453,8 +453,9 @@ int main(int argc, char **argv)
         // (the folders recorded all the same: counted here from the two files, the one for everyone and this user's)
         const auto keptCount = [] {
             int count = 0;
-            for (const QString &name : {QStringLiteral("/etc/ng-fsevents/always"),
-                                        QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/ng-fsevents/always")}) {
+            const QStringList files = {QStringLiteral("/etc/ng-fsevents/always"),
+                                       QStandardPaths::writableLocation(QStandardPaths::ConfigLocation) + QStringLiteral("/ng-fsevents/always")};
+            for (const QString &name : files) {
                 QFile file(name);
                 if (file.open(QIODevice::ReadOnly)) {
                     const QList<QByteArray> lines = file.readAll().split('\n');

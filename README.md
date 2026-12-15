@@ -36,7 +36,7 @@ The latest event of each file and folder in the last two weeks, the latest first
 | Modified | changed after it was made |
 | Downloaded from *site* | the origin browsers write on a download (`user.xdg.origin.url`) |
 | *Action*, from *file* | what Dolphin NG writes on the result of a quick action |
-| Opened | KDE's and GTK's recent documents (`recently-used.xbel`). Left out unless asked for: `ShowOpened=true` in `~/.config/ng-recent/list.conf`, or the tray icon's options |
+| Opened | KDE's and GTK's recent documents (`recently-used.xbel`). Left out unless asked for: `ShowOpened=true` in `~/.config/ng-recent/list.conf`, the tray icon's options, or Dolphin NG's settings (NG → Recent Files) |
 | Modified with *GIMP*, Downloaded with *Firefox*, *1,248* new files with *Ark* (one line that opens) | the [ng-fsevents](https://github.com/Morzilla/ng-fsevents) service, where it runs |
 
 It needs nothing running. When the list is asked for it reads the folders people keep their things in (Downloads,
@@ -148,3 +148,8 @@ ng-fsevents service runs, it can listen to this home, no changes were lost latel
 Without the service the list still works, and the icon says what it then does not see (as in the picture).
 Its options can keep it hidden unless something is wrong, and open the list of files and folders the service
 leaves out. It is built when KF6StatusNotifierItem is found.
+
+The same options are also in [Dolphin NG](https://github.com/Morzilla/dolphin-ng)'s settings, section **Recent
+Files**: list also the files that were only opened, the icon only when something is wrong (from there it holds
+from the next login), the operations hidden from the list shown again, and the service's three lists (left out,
+only these, recorded all the same). The tray icon's options still have them.

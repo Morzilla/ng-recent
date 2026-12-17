@@ -45,3 +45,11 @@ if(KF6StatusNotifierItem_FOUND AND Qt6Widgets_FOUND)
 else()
     message(STATUS "KF6StatusNotifierItem or Qt6Widgets not found: ng-recent-status is not built")
 endif()
+
+# the languages (English and Italian are in the code): po/<language>.po go in each program, nothing to install beside them
+file(GLOB NG_LANGUAGE_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/po/*.po)
+foreach(program ngrecent ng-recent-list ng-recentd ng-recent-status)
+    if(NG_LANGUAGE_FILES AND TARGET ${program})
+        qt_add_resources(${program} "${program}_po" PREFIX "/ng-recent-po" BASE ${CMAKE_CURRENT_SOURCE_DIR}/po FILES ${NG_LANGUAGE_FILES})
+    endif()
+endforeach()

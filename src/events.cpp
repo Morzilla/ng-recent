@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 #include "events.h"
+#include "text.h"
 
 #include <QDBusArgument>
 #include <QDBusConnection>
@@ -23,11 +24,6 @@
 
 namespace NgRecent
 {
-static QString tr2(const char *english, const char *italian)
-{
-    return QLocale().language() == QLocale::Italian ? QString::fromUtf8(italian) : QString::fromUtf8(english);
-}
-
 static QString attribute(const QString &path, const char *name)
 {
     char value[1024];
@@ -742,24 +738,28 @@ QString describe(const Event &event)
     const QString from = event.source.isEmpty() ? QString() : QFileInfo(event.source).fileName();
     // (done on its own: "by" the program, and said so; done by hand: "with" the application)
     const QString with = event.by.isEmpty() ? (event.automatic ? tr2(", automatic", ", automatico") : QString())
-        : event.automatic ? QString(tr2(", automatic (", ", automatico (") + event.by + QLatin1Char(')')) : QString(tr2(" with ", " con ") + event.by);
+        : event.automatic                   ? tr2(", automatic (%1)", ", automatico (%1)").arg(event.by)
+                                            : tr2(" with %1", " con %1").arg(event.by);
     switch (event.kind) {
     case Created:
-        return (event.folder ? tr2("New folder", "Nuova cartella") : tr2("New", "Nuovo"))
-            + (event.automatic ? with : event.by.isEmpty() ? QString() : tr2(", made with ", ", creato con ") + event.by);
+        return (event.folder ? tr2("New folder", "Nuova cartella") : tr2c("a file", "New", "Nuovo"))
+            + (event.automatic ? with : event.by.isEmpty() ? QString() : tr2(", made with %1", ", creato con %1").arg(event.by));
     case Added:
-        return (from.isEmpty() ? tr2("Added", "Aggiunto") : tr2("Added, from ", "Aggiunto, da ") + from) + with;
+        return (from.isEmpty() ? tr2("Added", "Aggiunto") : tr2("Added, from %1", "Aggiunto, da %1").arg(from)) + with;
     case Modified:
         return tr2("Modified", "Modificato") + with;
     case Downloaded:
-        return (event.detail.isEmpty() ? tr2("Downloaded", "Scaricato") : tr2("Downloaded from ", "Scaricato da ") + event.detail) + with;
+        return (event.detail.isEmpty() ? tr2("Downloaded", "Scaricato") : tr2("Downloaded from %1", "Scaricato da %1").arg(event.detail)) + with;
     case Made:
-        return (event.detail.isEmpty() ? tr2("Made", "Prodotto") : event.detail) + (from.isEmpty() ? QString() : tr2(", from ", ", da ") + from);
+        return (event.detail.isEmpty() ? tr2("Made", "Prodotto") : event.detail) + (from.isEmpty() ? QString() : tr2(", from %1", ", da %1").arg(from));
     case Opened:
         return tr2("Opened", "Aperto");
     case ManyChanged: {
-        const QString number = QLocale().toString(event.count > 0 ? event.count : event.detail.toInt());
-        return number + (event.made == 1 ? tr2(" new files", " nuovi file") : event.made == 2 ? tr2(" files added", " file aggiunti") : tr2(" files changed", " file modificati")) + with;
+        const int count = event.count > 0 ? event.count : event.detail.toInt();
+        const QString files = event.made == 1 ? tr2n(count, "%1 new file", "%1 new files", "%1 nuovo file", "%1 nuovi file")
+            : event.made == 2                 ? tr2n(count, "%1 file added", "%1 files added", "%1 file aggiunto", "%1 file aggiunti")
+                                              : tr2n(count, "%1 file changed", "%1 files changed", "%1 file modificato", "%1 file modificati");
+        return files.arg(QLocale().toString(count)) + with;
     }
     }
     return QString();

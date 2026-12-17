@@ -6,6 +6,7 @@
 // as a limitation, not as an error.
 
 #include "events.h"
+#include "text.h"
 
 #include <KStatusNotifierItem>
 
@@ -43,10 +44,8 @@
 
 namespace
 {
-QString tr2(const char *english, const char *italian)
-{
-    return QLocale().language() == QLocale::Italian ? QString::fromUtf8(italian) : QString::fromUtf8(english);
-}
+using NgRecent::tr2;
+using NgRecent::tr2n;
 
 struct State {
     enum Level { Fine, Limited, Problem } level = Fine;
@@ -111,36 +110,38 @@ State look()
         if (!status.value(QStringLiteral("watched")).toBool()) {
             state.level = State::Problem;
             state.headline = tr2("The service cannot listen to your home", "Il servizio non riesce ad ascoltare la tua home");
-            state.lines << tr2("The system says: ", "Il sistema dice: ") + status.value(QStringLiteral("reason")).toString()
+            state.lines << tr2("The system says: %1", "Il sistema dice: %1").arg(status.value(QStringLiteral("reason")).toString())
                         << tr2("(Some file systems cannot be listened to: a live system, a network folder.) The list still works from the dates of the files.",
                                "(Alcuni file system non si possono ascoltare: un sistema live, una cartella di rete.) La lista funziona lo stesso dalle date dei file.");
             state.notes = state.lines;
             state.facts.append({tr2("File change service", "Servizio delle modifiche ai file"), tr2("running, not listening to this home", "attivo, non ascolta questa home")});
         } else {
             state.headline = tr2("Recent files: everything works", "File recenti: tutto funziona");
-            state.lines << tr2("File change service: running since ", "Servizio delle modifiche ai file: attivo dal ")
-                    + locale.toString(QDateTime::fromSecsSinceEpoch(started), QLocale::ShortFormat);
+            state.lines << tr2("File change service: running since %1", "Servizio delle modifiche ai file: attivo dal %1")
+                               .arg(locale.toString(QDateTime::fromSecsSinceEpoch(started), QLocale::ShortFormat));
             state.facts.append({tr2("File change service", "Servizio delle modifiche ai file"),
-                                tr2("running since ", "attivo dal ") + locale.toString(QDateTime::fromSecsSinceEpoch(started), QLocale::ShortFormat)});
+                                tr2("running since %1", "attivo dal %1").arg(locale.toString(QDateTime::fromSecsSinceEpoch(started), QLocale::ShortFormat))});
             if (overflowed > 0 && QDateTime::currentSecsSinceEpoch() - overflowed < 24 * 3600) {
                 state.level = State::Limited;
                 state.headline = tr2("Recent files: some changes were lost", "File recenti: alcune modifiche sono andate perse");
-                state.lines << tr2("Too many changes at once on ", "Troppe modifiche insieme il ") + locale.toString(QDateTime::fromSecsSinceEpoch(overflowed), QLocale::ShortFormat)
-                        + tr2(": those of that moment are not in the list.", ": quelle di quel momento non sono nella lista.");
+                state.lines << tr2("Too many changes at once on %1: those of that moment are not in the list.",
+                                   "Troppe modifiche insieme il %1: quelle di quel momento non sono nella lista.")
+                                   .arg(locale.toString(QDateTime::fromSecsSinceEpoch(overflowed), QLocale::ShortFormat));
                 state.notes << state.lines.constLast();
             }
         }
-        state.lines << tr2("Files in the service's journal: ", "File nel diario del servizio: ") + locale.toString(status.value(QStringLiteral("files")).toUInt())
-                + tr2(" (kept ", " (tenuti ") + QString::number(status.value(QStringLiteral("days")).toUInt()) + tr2(" days)", " giorni)");
+        const uint days = status.value(QStringLiteral("days")).toUInt();
+        const QString kept = tr2n(days, "kept %1 day", "kept %1 days", "tenuti %1 giorno", "tenuti %1 giorni").arg(days);
+        const QString files = locale.toString(status.value(QStringLiteral("files")).toUInt());
+        state.lines << tr2("Files in the service's journal: %1 (%2)", "File nel diario del servizio: %1 (%2)").arg(files, kept);
         state.facts.append({tr2("Files in its journal", "File nel suo diario"),
-                            locale.toString(status.value(QStringLiteral("files")).toUInt()) + tr2(", kept ", ", tenuti ")
-                                + QString::number(status.value(QStringLiteral("days")).toUInt()) + tr2(" days", " giorni")});
+                            files + QStringLiteral(", ") + kept});
     }
     const QFileInfo journal(NgRecent::journalPath());
-    state.lines << tr2("What programs told they did: ", "Dichiarazioni dei programmi: ")
-            + (journal.exists() ? locale.formattedDataSize(journal.size()) + tr2(" (at most 400 KiB)", " (al massimo 400 KiB)") : tr2("none yet", "ancora nessuna"));
+    state.lines << (journal.exists() ? tr2("What programs told they did: %1 (at most 400 KiB)", "Dichiarazioni dei programmi: %1 (al massimo 400 KiB)").arg(locale.formattedDataSize(journal.size()))
+                                     : tr2("What programs told they did: none yet", "Dichiarazioni dei programmi: ancora nessuna"));
     state.facts.append({tr2("What programs told they did", "Dichiarazioni dei programmi"),
-                        journal.exists() ? locale.formattedDataSize(journal.size()) + tr2(" of at most 400 KiB", " su 400 KiB al massimo") : tr2("none yet", "ancora nessuna")});
+                        journal.exists() ? tr2("%1 of at most 400 KiB", "%1 su 400 KiB al massimo").arg(locale.formattedDataSize(journal.size())) : tr2("none yet", "ancora nessuna")});
     return state;
 }
 }
@@ -422,7 +423,7 @@ int main(int argc, char **argv)
         // what the file change service records for this user: two text files, opened in the editor
         section(tr2("What is recorded", "Cosa viene registrato"));
         const auto entries = [](int count) {
-            return count < 0 ? QString() : count == 0 ? tr2("no entries", "nessuna voce") : count == 1 ? tr2("1 entry", "1 voce") : QString::number(count) + tr2(" entries", " voci");
+            return count < 0 ? QString() : count == 0 ? tr2("no entries", "nessuna voce") : tr2n(count, "%1 entry", "%1 entries", "%1 voce", "%1 voci").arg(count);
         };
         auto *lists = new QGridLayout;
         lists->setContentsMargins(0, 0, 0, 0);

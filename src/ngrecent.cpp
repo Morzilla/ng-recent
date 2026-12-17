@@ -4,6 +4,7 @@
 // time of the event as its access time, so that "sorted by last access" is the order of the events, and with what
 // happened as its comment ("Downloaded from kde.org"). An entry of this list carries the mark "ngrecent" in UDS_EXTRA + 7.
 #include "events.h"
+#include "text.h"
 
 #include <KIO/WorkerBase>
 
@@ -75,12 +76,11 @@ public:
     KIO::WorkerResult stat(const QUrl &url) override
     {
         if (url.path().isEmpty() || url.path() == QLatin1String("/") || isAutomatic(url) || isEverything(url)) {
-            const bool italian = QLocale().language() == QLocale::Italian;
             KIO::UDSEntry entry;
             entry.reserve(8);
             entry.fastInsert(KIO::UDSEntry::UDS_NAME, QStringLiteral("."));
-            entry.fastInsert(KIO::UDSEntry::UDS_DISPLAY_NAME, isAutomatic(url) ? (italian ? QStringLiteral("Automatici") : QStringLiteral("Automatic"))
-                                                                               : (italian ? QStringLiteral("Recenti") : QStringLiteral("Recent")));
+            entry.fastInsert(KIO::UDSEntry::UDS_DISPLAY_NAME, isAutomatic(url) ? NgRecent::tr2c("files written by programs on their own", "Automatic", "Automatici")
+                                                                               : NgRecent::tr2c("files", "Recent", "Recenti"));
             entry.fastInsert(KIO::UDSEntry::UDS_FILE_TYPE, S_IFDIR);
             entry.fastInsert(KIO::UDSEntry::UDS_MIME_TYPE, QStringLiteral("inode/directory"));
             entry.fastInsert(KIO::UDSEntry::UDS_ICON_NAME, QStringLiteral("document-open-recent"));
@@ -201,6 +201,8 @@ private:
             entry->fastInsert(KIO::UDSEntry::UDS_MIME_TYPE, QStringLiteral("inode/directory"));
             entry->fastInsert(KIO::UDSEntry::UDS_ICON_NAME, QStringLiteral("folder-temp"));
             entry->fastInsert(KIO::UDSEntry::UDS_COMMENT, NgRecent::describe(event));
+            // (who did it, apart from the text: that is in the language of the desktop, not one to read a name out of)
+            entry->fastInsert(KIO::UDSEntry::UDS_EXTRA + 16, event.by);
             // (the mark, the kind, the real folder its files are in, how many they are)
             entry->fastInsert(KIO::UDSEntry::UDS_EXTRA + 7, QStringLiteral("ngrecent"));
             entry->fastInsert(KIO::UDSEntry::UDS_EXTRA + 8, QString::number(int(event.kind)));
@@ -235,6 +237,8 @@ private:
         }
         entry->fastInsert(KIO::UDSEntry::UDS_MIME_TYPE, S_ISDIR(info.st_mode) ? QStringLiteral("inode/directory") : m_types.mimeTypeForFile(event.path, QMimeDatabase::MatchExtension).name());
         entry->fastInsert(KIO::UDSEntry::UDS_COMMENT, NgRecent::describe(event));
+        // (who did it, apart from the text: that is in the language of the desktop, not one to read a name out of)
+        entry->fastInsert(KIO::UDSEntry::UDS_EXTRA + 16, event.by);
         // (how a view knows an entry of this list from any other: KDE's own recentlyused:/ also fills UDS_EXTRA, with
         // the application's name. The mark, then the kind of event and the file it was made from)
         entry->fastInsert(KIO::UDSEntry::UDS_EXTRA + 7, QStringLiteral("ngrecent"));

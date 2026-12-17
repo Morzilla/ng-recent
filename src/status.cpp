@@ -6,6 +6,7 @@
 // as a limitation, not as an error.
 
 #include "events.h"
+#include "text.h"
 
 #include <KStatusNotifierItem>
 
@@ -43,9 +44,20 @@
 
 namespace
 {
-QString tr2(const char *english, const char *italian)
+using NgRecent::tr2;
+using NgRecent::tr2n;
+
+// The first lines of one of the service's lists: only comments, whatever a translation makes of them. A line that is not
+// one would be an entry, and the service would follow it before the user has written anything.
+QString commentsOnly(const QString &text)
 {
-    return QLocale().language() == QLocale::Italian ? QString::fromUtf8(italian) : QString::fromUtf8(english);
+    QStringList lines = text.split(QLatin1Char('\n'));
+    for (QString &line : lines) {
+        if (!line.isEmpty() && !line.startsWith(QLatin1Char('#'))) {
+            line.prepend(QLatin1String("# "));
+        }
+    }
+    return lines.join(QLatin1Char('\n'));
 }
 
 struct State {
@@ -111,36 +123,38 @@ State look()
         if (!status.value(QStringLiteral("watched")).toBool()) {
             state.level = State::Problem;
             state.headline = tr2("The service cannot listen to your home", "Il servizio non riesce ad ascoltare la tua home");
-            state.lines << tr2("The system says: ", "Il sistema dice: ") + status.value(QStringLiteral("reason")).toString()
+            state.lines << tr2("The system says: %1", "Il sistema dice: %1").arg(status.value(QStringLiteral("reason")).toString())
                         << tr2("(Some file systems cannot be listened to: a live system, a network folder.) The list still works from the dates of the files.",
                                "(Alcuni file system non si possono ascoltare: un sistema live, una cartella di rete.) La lista funziona lo stesso dalle date dei file.");
             state.notes = state.lines;
             state.facts.append({tr2("File change service", "Servizio delle modifiche ai file"), tr2("running, not listening to this home", "attivo, non ascolta questa home")});
         } else {
             state.headline = tr2("Recent files: everything works", "File recenti: tutto funziona");
-            state.lines << tr2("File change service: running since ", "Servizio delle modifiche ai file: attivo dal ")
-                    + locale.toString(QDateTime::fromSecsSinceEpoch(started), QLocale::ShortFormat);
+            state.lines << tr2("File change service: running since %1", "Servizio delle modifiche ai file: attivo dal %1")
+                               .arg(locale.toString(QDateTime::fromSecsSinceEpoch(started), QLocale::ShortFormat));
             state.facts.append({tr2("File change service", "Servizio delle modifiche ai file"),
-                                tr2("running since ", "attivo dal ") + locale.toString(QDateTime::fromSecsSinceEpoch(started), QLocale::ShortFormat)});
+                                tr2("running since %1", "attivo dal %1").arg(locale.toString(QDateTime::fromSecsSinceEpoch(started), QLocale::ShortFormat))});
             if (overflowed > 0 && QDateTime::currentSecsSinceEpoch() - overflowed < 24 * 3600) {
                 state.level = State::Limited;
                 state.headline = tr2("Recent files: some changes were lost", "File recenti: alcune modifiche sono andate perse");
-                state.lines << tr2("Too many changes at once on ", "Troppe modifiche insieme il ") + locale.toString(QDateTime::fromSecsSinceEpoch(overflowed), QLocale::ShortFormat)
-                        + tr2(": those of that moment are not in the list.", ": quelle di quel momento non sono nella lista.");
+                state.lines << tr2("Too many changes at once on %1: those of that moment are not in the list.",
+                                   "Troppe modifiche insieme il %1: quelle di quel momento non sono nella lista.")
+                                   .arg(locale.toString(QDateTime::fromSecsSinceEpoch(overflowed), QLocale::ShortFormat));
                 state.notes << state.lines.constLast();
             }
         }
-        state.lines << tr2("Files in the service's journal: ", "File nel diario del servizio: ") + locale.toString(status.value(QStringLiteral("files")).toUInt())
-                + tr2(" (kept ", " (tenuti ") + QString::number(status.value(QStringLiteral("days")).toUInt()) + tr2(" days)", " giorni)");
+        const uint days = status.value(QStringLiteral("days")).toUInt();
+        const QString kept = tr2n(days, "kept %1 day", "kept %1 days", "tenuti %1 giorno", "tenuti %1 giorni").arg(days);
+        const QString files = locale.toString(status.value(QStringLiteral("files")).toUInt());
+        state.lines << tr2("Files in the service's journal: %1 (%2)", "File nel diario del servizio: %1 (%2)").arg(files, kept);
         state.facts.append({tr2("Files in its journal", "File nel suo diario"),
-                            locale.toString(status.value(QStringLiteral("files")).toUInt()) + tr2(", kept ", ", tenuti ")
-                                + QString::number(status.value(QStringLiteral("days")).toUInt()) + tr2(" days", " giorni")});
+                            files + QStringLiteral(", ") + kept});
     }
     const QFileInfo journal(NgRecent::journalPath());
-    state.lines << tr2("What programs told they did: ", "Dichiarazioni dei programmi: ")
-            + (journal.exists() ? locale.formattedDataSize(journal.size()) + tr2(" (at most 400 KiB)", " (al massimo 400 KiB)") : tr2("none yet", "ancora nessuna"));
+    state.lines << (journal.exists() ? tr2("What programs told they did: %1 (at most 400 KiB)", "Dichiarazioni dei programmi: %1 (al massimo 400 KiB)").arg(locale.formattedDataSize(journal.size()))
+                                     : tr2("What programs told they did: none yet", "Dichiarazioni dei programmi: ancora nessuna"));
     state.facts.append({tr2("What programs told they did", "Dichiarazioni dei programmi"),
-                        journal.exists() ? locale.formattedDataSize(journal.size()) + tr2(" of at most 400 KiB", " su 400 KiB al massimo") : tr2("none yet", "ancora nessuna")});
+                        journal.exists() ? tr2("%1 of at most 400 KiB", "%1 su 400 KiB al massimo").arg(locale.formattedDataSize(journal.size())) : tr2("none yet", "ancora nessuna")});
     return state;
 }
 }
@@ -422,7 +436,7 @@ int main(int argc, char **argv)
         // what the file change service records for this user: two text files, opened in the editor
         section(tr2("What is recorded", "Cosa viene registrato"));
         const auto entries = [](int count) {
-            return count < 0 ? QString() : count == 0 ? tr2("no entries", "nessuna voce") : count == 1 ? tr2("1 entry", "1 voce") : QString::number(count) + tr2(" entries", " voci");
+            return count < 0 ? QString() : count == 0 ? tr2("no entries", "nessuna voce") : tr2n(count, "%1 entry", "%1 entries", "%1 voce", "%1 voci").arg(count);
         };
         auto *lists = new QGridLayout;
         lists->setContentsMargins(0, 0, 0, 0);
@@ -508,7 +522,7 @@ int main(int argc, char **argv)
             const QString folder = QDir::homePath() + QStringLiteral("/.config/ng-fsevents");
             QFile file(folder + QStringLiteral("/include"));
             if (!file.exists() && QDir().mkpath(folder) && file.open(QIODevice::WriteOnly)) {
-                file.write(tr2("# The only things the file change service (ng-fsevents) records, one entry per line.\n"
+                file.write(commentsOnly(tr2("# The only things the file change service (ng-fsevents) records, one entry per line.\n"
                                "# While this file has no entries, everything is recorded. What the other file leaves out\n"
                                "# (exclude, beside this one) stays out all the same.\n#\n"
                                "# A file name, with * and ?:        *.docx\n"
@@ -519,7 +533,7 @@ int main(int argc, char **argv)
                                "# (exclude, accanto a questo) resta comunque fuori.\n#\n"
                                "# Un nome di file, con * e ?:       *.docx\n"
                                "# Una cartella della home:          Documenti/\n"
-                               "# Con nomi e cartelle insieme, un file deve corrispondere a uno di ciascuno.\n")
+                               "# Con nomi e cartelle insieme, un file deve corrispondere a uno di ciascuno.\n"))
                                .toUtf8());
                 file.close();
             }
@@ -529,7 +543,7 @@ int main(int argc, char **argv)
             const QString folder = QDir::homePath() + QStringLiteral("/.config/ng-fsevents");
             QFile file(folder + QStringLiteral("/always"));
             if (!file.exists() && QDir().mkpath(folder) && file.open(QIODevice::WriteOnly)) {
-                file.write(tr2("# Folders the file change service (ng-fsevents) records for you all the same, even though they\n"
+                file.write(commentsOnly(tr2("# Folders the file change service (ng-fsevents) records for you all the same, even though they\n"
                                "# are hidden or left out: places where programs keep files that are your own.\n"
                                "#\n"
                                "# Already recorded, for every user of this computer, by the system file\n"
@@ -550,7 +564,7 @@ int main(int argc, char **argv)
                                "# Qui aggiungi le tue, una cartella per riga (della home, o assoluta). Un * o ? vale per\n"
                                "# qualsiasi nome dentro una parte del percorso:\n"
                                "#   ~/.var/app/com.example.App/data/files/\n"
-                               "#   ~/.local/share/*/attachments/\n")
+                               "#   ~/.local/share/*/attachments/\n"))
                                .toUtf8());
                 file.close();
             }
@@ -568,7 +582,7 @@ int main(int argc, char **argv)
             const QString folder = QDir::homePath() + QStringLiteral("/.config/ng-fsevents");
             QFile file(folder + QStringLiteral("/exclude"));
             if (!file.exists() && QDir().mkpath(folder) && file.open(QIODevice::WriteOnly)) {
-                file.write(tr2("# What the file change service (ng-fsevents) leaves out for you, one entry per line.\n"
+                file.write(commentsOnly(tr2("# What the file change service (ng-fsevents) leaves out for you, one entry per line.\n"
                                "#\n"
                                "# Already left out, for every user of this computer, by the system file\n"
                                "#     /etc/ng-fsevents/exclude\n"
@@ -591,7 +605,7 @@ int main(int argc, char **argv)
                                "# Qui aggiungi le tue:\n"
                                "#   un nome di file, con * e ?:         *.iso\n"
                                "#   una cartella della home:            KVM/\n"
-                               "#   un nome di cartella, ovunque sia:   temp-*/\n")
+                               "#   un nome di cartella, ovunque sia:   temp-*/\n"))
                                .toUtf8());
                 file.close();
             }

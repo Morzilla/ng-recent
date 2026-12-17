@@ -1,0 +1,395 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the ng-recent package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: ng-recent\n"
+"Report-Msgid-Bugs-To: https://github.com/Morzilla/ng-recent/issues\n"
+"POT-Creation-Date: 2026-12-17 15:06+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: src/events.cpp:740
+msgid ", automatic"
+msgstr ""
+
+#: src/events.cpp:741
+#, qt-format
+msgid ", automatic (%1)"
+msgstr ""
+
+#: src/events.cpp:742
+#, qt-format
+msgid " with %1"
+msgstr ""
+
+#: src/events.cpp:746
+#, qt-format
+msgid "New folder, made with %1"
+msgstr ""
+
+#: src/events.cpp:747
+#, qt-format
+msgctxt "a file"
+msgid "New, made with %1"
+msgstr ""
+
+#: src/events.cpp:749
+msgid "New folder"
+msgstr ""
+
+#: src/events.cpp:749
+msgctxt "a file"
+msgid "New"
+msgstr ""
+
+#: src/events.cpp:751
+msgid "Added"
+msgstr ""
+
+#: src/events.cpp:751
+#, qt-format
+msgid "Added, from %1"
+msgstr ""
+
+#: src/events.cpp:753
+msgid "Modified"
+msgstr ""
+
+#: src/events.cpp:755
+msgid "Downloaded"
+msgstr ""
+
+#: src/events.cpp:755
+#, qt-format
+msgid "Downloaded from %1"
+msgstr ""
+
+#: src/events.cpp:757
+msgid "Made"
+msgstr ""
+
+#: src/events.cpp:757
+#, qt-format
+msgid ", from %1"
+msgstr ""
+
+#: src/events.cpp:759
+msgid "Opened"
+msgstr ""
+
+#: src/events.cpp:762
+#, qt-format
+msgid "%1 new file"
+msgid_plural "%1 new files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/events.cpp:763
+#, qt-format
+msgid "%1 file added"
+msgid_plural "%1 files added"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/events.cpp:764
+#, qt-format
+msgid "%1 file changed"
+msgid_plural "%1 files changed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ngrecent.cpp:82
+msgctxt "files written by programs on their own"
+msgid "Automatic"
+msgstr ""
+
+#: src/ngrecent.cpp:83
+msgctxt "files"
+msgid "Recent"
+msgstr ""
+
+#: src/status.cpp:91
+msgid "The file change service is not running"
+msgstr ""
+
+#: src/status.cpp:92
+msgid "The file change service is not installed"
+msgstr ""
+
+#: src/status.cpp:93
+msgid "The list of recent files still works, from the dates of the files in your folders. It does not see what programs change deeper in the home, nor which program did it."
+msgstr ""
+
+#: src/status.cpp:98
+msgid "Service: ng-fsevents (system). Start it with: sudo systemctl enable --now ng-fsevents"
+msgstr ""
+
+#: src/status.cpp:101
+msgid "It is an optional part of its own. To add it: sudo dnf install ng-fsevents (Fedora), sudo apt install ng-fsevents (Ubuntu), or \"Recent Files in real time\" in the Breeze NG installer (--only fsevents), which says at the end if it could not install it and why."
+msgstr ""
+
+#: src/status.cpp:109 src/status.cpp:115 src/status.cpp:130 src/status.cpp:135
+msgid "File change service"
+msgstr ""
+
+#: src/status.cpp:109 src/status.cpp:173
+msgid "not running"
+msgstr ""
+
+#: src/status.cpp:109
+msgid "not installed"
+msgstr ""
+
+#: src/status.cpp:112
+msgid "The file change service does not answer"
+msgstr ""
+
+#: src/status.cpp:113
+msgid "No answer in time."
+msgstr ""
+
+#: src/status.cpp:115
+msgid "does not answer"
+msgstr ""
+
+#: src/status.cpp:125
+msgid "The service cannot listen to your home"
+msgstr ""
+
+#: src/status.cpp:126
+#, qt-format
+msgid "The system says: %1"
+msgstr ""
+
+#: src/status.cpp:127
+msgid "(Some file systems cannot be listened to: a live system, a network folder.) The list still works from the dates of the files."
+msgstr ""
+
+#: src/status.cpp:130
+msgid "running, not listening to this home"
+msgstr ""
+
+#: src/status.cpp:132
+msgid "Recent files: everything works"
+msgstr ""
+
+#: src/status.cpp:133
+#, qt-format
+msgid "File change service: running since %1"
+msgstr ""
+
+#: src/status.cpp:136
+#, qt-format
+msgid "running since %1"
+msgstr ""
+
+#: src/status.cpp:139
+msgid "Recent files: some changes were lost"
+msgstr ""
+
+#: src/status.cpp:140
+#, qt-format
+msgid "Too many changes at once on %1: those of that moment are not in the list."
+msgstr ""
+
+#: src/status.cpp:147
+#, qt-format
+msgid "kept %1 day"
+msgid_plural "kept %1 days"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/status.cpp:149
+#, qt-format
+msgid "Files in the service's journal: %1 (%2)"
+msgstr ""
+
+#: src/status.cpp:150
+msgid "Files in its journal"
+msgstr ""
+
+#: src/status.cpp:154
+#, qt-format
+msgid "What programs told they did: %1 (at most 400 KiB)"
+msgstr ""
+
+#: src/status.cpp:155
+msgid "What programs told they did: none yet"
+msgstr ""
+
+#: src/status.cpp:156
+msgid "What programs told they did"
+msgstr ""
+
+#: src/status.cpp:157
+#, qt-format
+msgid "%1 of at most 400 KiB"
+msgstr ""
+
+#: src/status.cpp:157
+msgid "none yet"
+msgstr ""
+
+#: src/status.cpp:168
+msgid "Recent files: about"
+msgstr ""
+
+#: src/status.cpp:176
+#, qt-format
+msgid "<h3>Recent Files</h3><p>The list of what happened lately to your files, shown by Dolphin NG and by the Open/Save window (Dialog NG): what was made, modified, downloaded, and with which application.</p><p><b>Two parts work for it.</b><br><b>ng-recent</b> (version %1) builds the list. It runs as you, only when the list is looked at, and by itself it reads the dates of the files in your folders.<br><b>ng-fsevents</b> (version %2) is a system service, optional. It asks the kernel which files change anywhere in your home, also with every program closed, and tells which program changed them.</p><p><b>What the service keeps.</b> The names of the files that changed, when, and the program: never what is in a file. Its journal lasts 14 days and each user gets only their own entries. Nothing leaves this computer.</p><p><b>What it leaves out.</b> For everyone: <code>/etc/ng-fsevents/exclude</code> (hidden files and folders, the disks of virtual machines, as it comes). For you: <code>%3exclude</code>, and <code>%3include</code> to record only some things, <code>%3always</code> for hidden folders where programs keep files of yours (Telegram's downloads are there already, in <code>/etc/ng-fsevents/always</code>). All a button away in the options.</p><p><b>Where it cannot work.</b> A home folder on a network share, on FUSE or on the overlay of a live system cannot be watched as a whole: the list then works from the dates of the files alone.</p><p>Free software by Morzilla, written with Claude (Anthropic); LGPL-2.1-or-later.<br><a href=\"https://github.com/Morzilla/ng-recent\">github.com/Morzilla/ng-recent</a> · <a href=\"https://github.com/Morzilla/ng-fsevents\">github.com/Morzilla/ng-fsevents</a></p>"
+msgstr ""
+
+#: src/status.cpp:264
+msgid "Recent files"
+msgstr ""
+
+#: src/status.cpp:269
+msgid "Check again"
+msgstr ""
+
+#: src/status.cpp:270
+msgid "Options…"
+msgstr ""
+
+#: src/status.cpp:271
+msgid "About…"
+msgstr ""
+
+#: src/status.cpp:308
+msgid "Recent files: options"
+msgstr ""
+
+#: src/status.cpp:393
+msgid "The list also tells what programs changed, and which one did it."
+msgstr ""
+
+#: src/status.cpp:395
+msgid "The list works, with less to tell."
+msgstr ""
+
+#: src/status.cpp:396
+msgid "The list works from the dates of the files only."
+msgstr ""
+
+#: src/status.cpp:406
+msgid "State"
+msgstr ""
+
+#: src/status.cpp:426
+msgid "The list"
+msgstr ""
+
+#: src/status.cpp:428
+msgid "List the files that were only opened too"
+msgstr ""
+
+#: src/status.cpp:432
+msgid "Show the icon in the tray only when something is wrong"
+msgstr ""
+
+#: src/status.cpp:437
+msgid "What is recorded"
+msgstr ""
+
+#: src/status.cpp:439
+msgid "no entries"
+msgstr ""
+
+#: src/status.cpp:439
+#, qt-format
+msgid "%1 entry"
+msgid_plural "%1 entries"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/status.cpp:454
+msgid "Edit…"
+msgstr ""
+
+#: src/status.cpp:461
+msgid "Left out"
+msgstr ""
+
+#: src/status.cpp:462
+msgid "One per line: a name with * (\"*.iso\") or a folder (\"KVM/\"). Hidden things and the disks of virtual machines are left out already, for everyone."
+msgstr ""
+
+#: src/status.cpp:466
+msgid "Only these"
+msgstr ""
+
+#: src/status.cpp:466
+msgid "everything"
+msgstr ""
+
+#: src/status.cpp:467
+msgid "Empty: everything is recorded. With entries (\"*.docx\", \"Documents/\"), only those are."
+msgstr ""
+
+#: src/status.cpp:486 src/status.cpp:508
+msgid "Recorded all the same"
+msgstr ""
+
+#: src/status.cpp:487
+msgid "Folders recorded even though hidden or left out, where programs keep files of yours (\"~/.var/app/*/Downloads/\"). Telegram's downloads are there already, for everyone."
+msgstr ""
+
+#: src/status.cpp:516
+msgid "They are read again as soon as they are saved."
+msgstr ""
+
+#: src/status.cpp:525
+msgid ""
+"# The only things the file change service (ng-fsevents) records, one entry per line.\n"
+"# While this file has no entries, everything is recorded. What the other file leaves out\n"
+"# (exclude, beside this one) stays out all the same.\n"
+"#\n"
+"# A file name, with * and ?:        *.docx\n"
+"# A folder of the home:             Documents/\n"
+"# With names and folders together, a file must match one of each.\n"
+msgstr ""
+
+#: src/status.cpp:546
+msgid ""
+"# Folders the file change service (ng-fsevents) records for you all the same, even though they\n"
+"# are hidden or left out: places where programs keep files that are your own.\n"
+"#\n"
+"# Already recorded, for every user of this computer, by the system file\n"
+"#     /etc/ng-fsevents/always\n"
+"# as it comes: Telegram's downloads and the Downloads folder of any Flatpak application.\n"
+"#\n"
+"# Here you add your own, one folder a line (of the home, or absolute). A * or ? stands for\n"
+"# any name within one part of the path:\n"
+"#   ~/.var/app/com.example.App/data/files/\n"
+"#   ~/.local/share/*/attachments/\n"
+msgstr ""
+
+#: src/status.cpp:575
+msgid "Info"
+msgstr ""
+
+#: src/status.cpp:585
+msgid ""
+"# What the file change service (ng-fsevents) leaves out for you, one entry per line.\n"
+"#\n"
+"# Already left out, for every user of this computer, by the system file\n"
+"#     /etc/ng-fsevents/exclude\n"
+"# as it comes: hidden folders and hidden files, and the disks of virtual machines.\n"
+"# There is no need to repeat them here. To have one of them recorded, that file is the\n"
+"# one to change (as administrator).\n"
+"#\n"
+"# Here you add your own:\n"
+"#   a file name, with * and ?:          *.iso\n"
+"#   a folder of the home:               KVM/\n"
+"#   a folder's name, wherever it is:    temp-*/\n"
+msgstr ""

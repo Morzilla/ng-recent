@@ -15,6 +15,6 @@ To try it without building again:
 
     mkdir -p ~/ng-locale/ru/LC_MESSAGES
     msgfmt po/ru.po -o ~/ng-locale/ru/LC_MESSAGES/ng-recent.mo
-    NG_LOCALEDIR=~/ng-locale ng-recent-list
+    LANGUAGE=ru LC_ALL=ru_RU.UTF-8 NG_LOCALEDIR=~/ng-locale ng-recent-list
 
 After changing texts in the code: `po/update.sh`. How much is translated: `po/update.sh --check`.

@@ -742,8 +742,11 @@ QString describe(const Event &event)
                                             : tr2(" with %1", " con %1").arg(event.by);
     switch (event.kind) {
     case Created:
-        return (event.folder ? tr2("New folder", "Nuova cartella") : tr2c("a file", "New", "Nuovo"))
-            + (event.automatic ? with : event.by.isEmpty() ? QString() : tr2(", made with %1", ", creato con %1").arg(event.by));
+        if (!event.automatic && !event.by.isEmpty()) {
+            return event.folder ? tr2("New folder, made with %1", "Nuova cartella, creata con %1").arg(event.by)
+                                : tr2c("a file", "New, made with %1", "Nuovo, creato con %1").arg(event.by);
+        }
+        return (event.folder ? tr2("New folder", "Nuova cartella") : tr2c("a file", "New", "Nuovo")) + with;
     case Added:
         return (from.isEmpty() ? tr2("Added", "Aggiunto") : tr2("Added, from %1", "Aggiunto, da %1").arg(from)) + with;
     case Modified:

@@ -47,6 +47,19 @@ namespace
 using NgRecent::tr2;
 using NgRecent::tr2n;
 
+// The first lines of one of the service's lists: only comments, whatever a translation makes of them. A line that is not
+// one would be an entry, and the service would follow it before the user has written anything.
+QString commentsOnly(const QString &text)
+{
+    QStringList lines = text.split(QLatin1Char('\n'));
+    for (QString &line : lines) {
+        if (!line.isEmpty() && !line.startsWith(QLatin1Char('#'))) {
+            line.prepend(QLatin1String("# "));
+        }
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
 struct State {
     enum Level { Fine, Limited, Problem } level = Fine;
     bool absent = false; // the service is not installed at all: a part one may well do without, nothing to call for
@@ -509,7 +522,7 @@ int main(int argc, char **argv)
             const QString folder = QDir::homePath() + QStringLiteral("/.config/ng-fsevents");
             QFile file(folder + QStringLiteral("/include"));
             if (!file.exists() && QDir().mkpath(folder) && file.open(QIODevice::WriteOnly)) {
-                file.write(tr2("# The only things the file change service (ng-fsevents) records, one entry per line.\n"
+                file.write(commentsOnly(tr2("# The only things the file change service (ng-fsevents) records, one entry per line.\n"
                                "# While this file has no entries, everything is recorded. What the other file leaves out\n"
                                "# (exclude, beside this one) stays out all the same.\n#\n"
                                "# A file name, with * and ?:        *.docx\n"
@@ -520,7 +533,7 @@ int main(int argc, char **argv)
                                "# (exclude, accanto a questo) resta comunque fuori.\n#\n"
                                "# Un nome di file, con * e ?:       *.docx\n"
                                "# Una cartella della home:          Documenti/\n"
-                               "# Con nomi e cartelle insieme, un file deve corrispondere a uno di ciascuno.\n")
+                               "# Con nomi e cartelle insieme, un file deve corrispondere a uno di ciascuno.\n"))
                                .toUtf8());
                 file.close();
             }
@@ -530,7 +543,7 @@ int main(int argc, char **argv)
             const QString folder = QDir::homePath() + QStringLiteral("/.config/ng-fsevents");
             QFile file(folder + QStringLiteral("/always"));
             if (!file.exists() && QDir().mkpath(folder) && file.open(QIODevice::WriteOnly)) {
-                file.write(tr2("# Folders the file change service (ng-fsevents) records for you all the same, even though they\n"
+                file.write(commentsOnly(tr2("# Folders the file change service (ng-fsevents) records for you all the same, even though they\n"
                                "# are hidden or left out: places where programs keep files that are your own.\n"
                                "#\n"
                                "# Already recorded, for every user of this computer, by the system file\n"
@@ -551,7 +564,7 @@ int main(int argc, char **argv)
                                "# Qui aggiungi le tue, una cartella per riga (della home, o assoluta). Un * o ? vale per\n"
                                "# qualsiasi nome dentro una parte del percorso:\n"
                                "#   ~/.var/app/com.example.App/data/files/\n"
-                               "#   ~/.local/share/*/attachments/\n")
+                               "#   ~/.local/share/*/attachments/\n"))
                                .toUtf8());
                 file.close();
             }
@@ -569,7 +582,7 @@ int main(int argc, char **argv)
             const QString folder = QDir::homePath() + QStringLiteral("/.config/ng-fsevents");
             QFile file(folder + QStringLiteral("/exclude"));
             if (!file.exists() && QDir().mkpath(folder) && file.open(QIODevice::WriteOnly)) {
-                file.write(tr2("# What the file change service (ng-fsevents) leaves out for you, one entry per line.\n"
+                file.write(commentsOnly(tr2("# What the file change service (ng-fsevents) leaves out for you, one entry per line.\n"
                                "#\n"
                                "# Already left out, for every user of this computer, by the system file\n"
                                "#     /etc/ng-fsevents/exclude\n"
@@ -592,7 +605,7 @@ int main(int argc, char **argv)
                                "# Qui aggiungi le tue:\n"
                                "#   un nome di file, con * e ?:         *.iso\n"
                                "#   una cartella della home:            KVM/\n"
-                               "#   un nome di cartella, ovunque sia:   temp-*/\n")
+                               "#   un nome di cartella, ovunque sia:   temp-*/\n"))
                                .toUtf8());
                 file.close();
             }

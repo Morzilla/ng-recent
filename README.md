@@ -152,4 +152,4 @@ leaves out. It is built when KF6StatusNotifierItem is found.
 The same options are also in [Dolphin NG](https://github.com/Morzilla/dolphin-ng)'s settings, section **Recent
 Files**: list also the files that were only opened, the icon only when something is wrong (from there it holds
 from the next login), the operations hidden from the list shown again, and the service's three lists (left out,
-only these, recorded all the same). The tray icon's options still have them.
+only these, recorded all the same). The tray icon's options still have them too, except the hidden operations.

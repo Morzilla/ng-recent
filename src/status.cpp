@@ -31,6 +31,8 @@
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
 #include <QDateTime>
 #include <QFileInfo>
@@ -39,8 +41,11 @@
 #include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
+#include <QScreen>
 #include <QSettings>
 #include <QTimer>
+
+#include <functional>
 
 namespace
 {
@@ -69,9 +74,18 @@ struct State {
     QStringList notes; // ... and what there is to explain
     int exclusions = -1, inclusions = -1; // entries of this user's two lists as the service reads them (-1: unknown)
     QString service; // the version of the file change service, where it answers
+    qint64 loss = 0; // what is wrong is only that changes were lost, then (seconds): over, and the user can clear it. 0: nothing to clear
 };
 
-State look()
+// The service keeps the time of the last loss, for everyone and for good: that it was seen is kept here, as the time that
+// was cleared. A later loss has another time and is told again. (Earlier than the one cleared: the service lost its last
+// minute in a power cut. Not believed when the one cleared is in the future, from a clock that was wrong.)
+bool wasCleared(qint64 loss, qint64 cleared)
+{
+    return loss == cleared || (loss < cleared && cleared <= QDateTime::currentSecsSinceEpoch());
+}
+
+State look(qint64 cleared)
 {
     State state;
     const QLocale locale;
@@ -134,13 +148,21 @@ State look()
                                .arg(locale.toString(QDateTime::fromSecsSinceEpoch(started), QLocale::ShortFormat));
             state.facts.append({tr2("File change service", "Servizio delle modifiche ai file"),
                                 tr2("running since %1", "attivo dal %1").arg(locale.toString(QDateTime::fromSecsSinceEpoch(started), QLocale::ShortFormat))});
-            if (overflowed > 0 && QDateTime::currentSecsSinceEpoch() - overflowed < 24 * 3600) {
+            const QString when = locale.toString(QDateTime::fromSecsSinceEpoch(overflowed), QLocale::ShortFormat);
+            const qint64 ago = QDateTime::currentSecsSinceEpoch() - overflowed;
+            if (overflowed > 0 && ago < 24 * 3600 && !wasCleared(overflowed, cleared)) {
                 state.level = State::Limited;
+                state.loss = overflowed;
                 state.headline = tr2("Recent files: some changes were lost", "File recenti: alcune modifiche sono andate perse");
-                state.lines << tr2("Too many changes at once on %1: those of that moment are not in the list.",
-                                   "Troppe modifiche insieme il %1: quelle di quel momento non sono nella lista.")
-                                   .arg(locale.toString(QDateTime::fromSecsSinceEpoch(overflowed), QLocale::ShortFormat));
+                // (the list always reads the dates of the files too, two folders deep: see scan() in events.cpp)
+                state.lines << tr2("Too many changes at once on %1: the service lost some of them. Files in Documents, Downloads and the like "
+                                   "are listed all the same, by their dates; deeper in the home some may be missing until they change again.",
+                                   "Troppe modifiche insieme il %1: il servizio ne ha perse alcune. I file in Documenti, Scaricati e simili ci "
+                                   "sono lo stesso, dalle loro date; più in profondità nella home qualcuno può mancare finché non cambia di nuovo.")
+                                   .arg(when);
                 state.notes << state.lines.constLast();
+            } else if (overflowed > 0 && ago < 14 * 24 * 3600) { // (as long as the journal it is missing from)
+                state.facts.append({tr2("Changes last lost", "Ultime modifiche perse"), when});
             }
         }
         const uint days = status.value(QStringLiteral("days")).toUInt();
@@ -155,6 +177,10 @@ State look()
                                      : tr2("What programs told they did: none yet", "Dichiarazioni dei programmi: ancora nessuna"));
     state.facts.append({tr2("What programs told they did", "Dichiarazioni dei programmi"),
                         journal.exists() ? tr2("%1 of at most 400 KiB", "%1 su 400 KiB al massimo").arg(locale.formattedDataSize(journal.size())) : tr2("none yet", "ancora nessuna")});
+    if (state.level != State::Fine && state.loss == 0 && !state.absent) {
+        state.notes << tr2("This is still going on, so it cannot be cleared: it goes away by itself once it is solved.",
+                           "È un problema ancora in corso, quindi non si può pulire: sparisce da solo quando è risolto.");
+    }
     return state;
 }
 }
@@ -243,6 +269,64 @@ Q_SIGNALS:
     void optionsWanted();
 };
 
+// The notification that says changes were lost, with a button to clear it. KStatusNotifierItem's own has no buttons; the
+// desktop's notifications are asked for directly, as it does, rather than through one more library.
+class LossMessage : public QObject
+{
+    Q_OBJECT
+public:
+    explicit LossMessage(QObject *parent)
+        : QObject(parent)
+    {
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        bus.connect(m_service, m_path, m_service, QStringLiteral("ActionInvoked"), this, SLOT(invoked(uint,QString)));
+        bus.connect(m_service, m_path, m_service, QStringLiteral("NotificationClosed"), this, SLOT(closed(uint,uint)));
+    }
+    void show(const State &state)
+    {
+        QDBusMessage call = QDBusMessage::createMethodCall(m_service, m_path, m_service, QStringLiteral("Notify"));
+        call << tr2("Recent files", "File recenti") << m_id << QStringLiteral("ngfsevents") << state.headline << state.lines.join(QLatin1Char('\n'))
+             << QStringList{QStringLiteral("clear"), tr2("Clear the errors", "Pulisci gli errori")} << QVariantMap() << 10000;
+        m_loss = state.loss;
+        auto *answer = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+        connect(answer, &QDBusPendingCallWatcher::finished, this, [this, answer] {
+            const QDBusPendingReply<uint> id = *answer;
+            m_id = id.isError() ? 0 : id.value();
+            answer->deleteLater();
+        });
+    }
+    void close() // (cleared elsewhere: its button has nothing left to do)
+    {
+        if (m_id != 0) {
+            QDBusMessage call = QDBusMessage::createMethodCall(m_service, m_path, m_service, QStringLiteral("CloseNotification"));
+            call << m_id;
+            QDBusConnection::sessionBus().asyncCall(call);
+            m_id = 0;
+        }
+    }
+Q_SIGNALS:
+    void clearWanted(qint64 loss);
+private Q_SLOTS:
+    void invoked(uint id, const QString &action)
+    {
+        if (id != 0 && id == m_id && action == QLatin1String("clear")) {
+            Q_EMIT clearWanted(m_loss);
+        }
+    }
+    void closed(uint id, uint)
+    {
+        if (id == m_id) {
+            m_id = 0;
+        }
+    }
+
+private:
+    const QString m_service = QStringLiteral("org.freedesktop.Notifications");
+    const QString m_path = QStringLiteral("/org/freedesktop/Notifications");
+    uint m_id = 0;
+    qint64 m_loss = 0;
+};
+
 int main(int argc, char **argv)
 {
     QApplication app(argc, argv);
@@ -267,17 +351,22 @@ int main(int argc, char **argv)
 
     QSettings settings(QStringLiteral("ng-recent"), QStringLiteral("status"));
     QAction *refreshAction = item.contextMenu()->addAction(QIcon::fromTheme(QStringLiteral("view-refresh")), tr2("Check again", "Controlla di nuovo"));
+    QAction *clearAction = item.contextMenu()->addAction(QIcon::fromTheme(QStringLiteral("edit-clear-all")), tr2("Clear the errors", "Pulisci gli errori"));
+    clearAction->setVisible(false); // (there only while there is something to clear)
     QAction *optionsAction = item.contextMenu()->addAction(QIcon::fromTheme(QStringLiteral("configure")), tr2("Options…", "Opzioni…"));
     QAction *infoAction = item.contextMenu()->addAction(QIcon::fromTheme(QStringLiteral("help-about")), tr2("About…", "Informazioni…"));
-    QObject::connect(infoAction, &QAction::triggered, &app, [] {
-        showInfo(nullptr, look());
+    State state; // as last looked at: what the icon, the menu and the options show
+    QObject::connect(infoAction, &QAction::triggered, &app, [&state] {
+        showInfo(nullptr, state);
     });
     bool quiet = settings.value(QStringLiteral("OnlyProblems"), false).toBool();
 
     State::Level shown = State::Fine;
     bool first = true;
+    QPointer<QDialog> options;
+    std::function<void()> showInOptions; // brings the options window, when open, up to the state
     const auto refresh = [&] {
-        const State state = look();
+        state = look(settings.value(QStringLiteral("ClearedLoss"), 0).toLongLong());
         // (the icon itself changes, to the same one with a red or an amber dot: the tray draws no overlay on small icons)
         item.setIconByName(state.level == State::Problem ? QStringLiteral("ngfseventserror") : state.level == State::Limited ? QStringLiteral("ngfseventswarning") : QStringLiteral("ngfsevents"));
         item.setToolTip(QStringLiteral("ngfsevents"), state.headline, state.lines.join(QStringLiteral("<br/>")));
@@ -291,18 +380,37 @@ int main(int argc, char **argv)
         if (!first && state.level != shown && state.level == State::Problem) {
             item.showMessage(state.headline, state.lines.value(0), QStringLiteral("dialog-warning"), 8000);
         }
+        clearAction->setVisible(state.loss != 0);
+        if (options) {
+            showInOptions();
+        }
         shown = state.level;
         first = false;
     };
+    // The loss that was told is cleared, not whatever the service says by now: one that came since is told again
+    LossMessage lossMessage(&app);
+    const auto clear = [&](qint64 loss) {
+        if (loss == 0) {
+            return;
+        }
+        settings.setValue(QStringLiteral("ClearedLoss"), loss);
+        settings.sync();
+        lossMessage.close();
+        refresh();
+    };
+    QObject::connect(clearAction, &QAction::triggered, &app, [&] {
+        clear(state.loss);
+    });
+    QObject::connect(&lossMessage, &LossMessage::clearWanted, &app, clear);
     QObject::connect(refreshAction, &QAction::triggered, &app, refresh);
     // Options: a small window (one at a time), not entries of the menu, where a slip of the pointer hides the icon
-    QPointer<QDialog> options;
     QObject::connect(optionsAction, &QAction::triggered, &app, [&] {
         if (options) {
             options->raise();
             options->activateWindow();
             return;
         }
+        refresh();
         options = new QDialog;
         options->setAttribute(Qt::WA_DeleteOnClose);
         options->setWindowTitle(tr2("Recent files: options", "File recenti: opzioni"));
@@ -310,9 +418,8 @@ int main(int argc, char **argv)
         auto *layout = new QVBoxLayout(options);
         layout->setContentsMargins(20, 18, 20, 16);
         layout->setSpacing(0);
-        const State state = look();
         const QPalette palette = options->palette();
-        const auto dim = [&palette](QLabel *label) { // (the quieter text: the window's text at two thirds)
+        const auto dim = [palette](QLabel *label) { // (the quieter text: the window's text at two thirds)
             QColor colour = palette.color(QPalette::WindowText);
             colour.setAlphaF(0.66);
             QPalette quieter = label->palette();
@@ -348,9 +455,9 @@ int main(int argc, char **argv)
         auto *top = new QHBoxLayout;
         top->setSpacing(14);
         auto *mark = new QLabel;
-        {
+        const auto drawMark = [&state, mark] {
             // (drawn here, not an icon of the theme: green, amber or red whatever the icons in use look like)
-            const qreal ratio = options->devicePixelRatioF();
+            const qreal ratio = mark->devicePixelRatioF();
             QPixmap disc(QSize(40, 40) * ratio);
             disc.setDevicePixelRatio(ratio);
             disc.fill(Qt::transparent);
@@ -382,18 +489,15 @@ int main(int argc, char **argv)
             painter.drawPath(sign);
             painter.end();
             mark->setPixmap(disc);
-        }
+        };
         mark->setFixedSize(40, 40);
-        auto *headline = new QLabel(state.headline);
+        auto *headline = new QLabel;
         QFont big = headline->font();
         big.setBold(true);
         big.setPointSizeF(big.pointSizeF() * 1.25);
         headline->setFont(big);
         headline->setWordWrap(true);
-        auto *under = dim(new QLabel(state.level == State::Fine ? tr2("The list also tells what programs changed, and which one did it.",
-                                                                       "La lista dice anche cosa hanno modificato i programmi, e quale.")
-                                         : state.level == State::Limited ? tr2("The list works, with less to tell.", "La lista funziona, con meno da dire.")
-                                                                         : tr2("The list works from the dates of the files only.", "La lista funziona solo dalle date dei file.")));
+        auto *under = dim(new QLabel);
         under->setWordWrap(true);
         auto *titles = new QVBoxLayout;
         titles->setSpacing(2);
@@ -409,19 +513,63 @@ int main(int argc, char **argv)
         facts->setHorizontalSpacing(14);
         facts->setVerticalSpacing(5);
         facts->setLabelAlignment(Qt::AlignLeft);
-        for (const auto &fact : state.facts) {
-            auto *value = new QLabel(fact.second);
-            value->setTextInteractionFlags(Qt::TextSelectableByMouse);
-            facts->addRow(dim(new QLabel(fact.first)), value);
-        }
         layout->addLayout(facts);
-        for (const QString &note : state.notes) {
-            auto *text = dim(new QLabel(note));
-            text->setWordWrap(true);
-            text->setTextInteractionFlags(Qt::TextSelectableByMouse);
-            layout->addSpacing(6);
-            layout->addWidget(text);
-        }
+        auto *notes = new QVBoxLayout;
+        notes->setSpacing(6);
+        layout->addLayout(notes);
+        auto *clearButton = new QPushButton(QIcon::fromTheme(QStringLiteral("edit-clear-all")), tr2("Clear the errors", "Pulisci gli errori"));
+        QObject::connect(clearButton, &QPushButton::clicked, options, [&] {
+            clear(state.loss);
+        });
+        auto *clearRow = new QHBoxLayout;
+        clearRow->addStretch(1);
+        clearRow->addWidget(clearButton);
+        layout->addLayout(clearRow);
+        // As tall as its texts, plus what the user made it taller than \a before. (Left to itself a window opens at two
+        // thirds of the screen at most, and with something to tell in it the explanations below were cut)
+        const auto fit = [&options, layout](int before) {
+            const int needed = layout->heightForWidth(options->width());
+            const int extra = before > 0 ? qMax(0, options->height() - before) : 0;
+            options->resize(options->width(), qMin(needed + extra, options->screen()->availableGeometry().height() - 48)); // (its title bar)
+        };
+        showInOptions = [&, layout, dim, drawMark, fit, headline, under, facts, notes, clearRow, clearButton] {
+            const bool open = options->isVisible();
+            const int before = open ? layout->heightForWidth(options->width()) : 0;
+            drawMark();
+            headline->setText(state.headline);
+            under->setText(state.level == State::Fine ? tr2("The list also tells what programs changed, and which one did it.",
+                                                            "La lista dice anche cosa hanno modificato i programmi, e quale.")
+                               : state.loss != 0 ? tr2("It works again: only something of that moment may be missing.",
+                                                       "Ora funziona di nuovo: può mancare solo qualcosa di quel momento.")
+                               : state.level == State::Limited ? tr2("The list works, with less to tell.", "La lista funziona, con meno da dire.")
+                                                               : tr2("The list works from the dates of the files only.", "La lista funziona solo dalle date dei file."));
+            while (facts->rowCount() > 0) {
+                facts->removeRow(0);
+            }
+            for (const auto &fact : std::as_const(state.facts)) {
+                auto *value = new QLabel(fact.second);
+                value->setTextInteractionFlags(Qt::TextSelectableByMouse);
+                facts->addRow(dim(new QLabel(fact.first)), value);
+            }
+            while (QLayoutItem *old = notes->takeAt(0)) {
+                delete old->widget();
+                delete old;
+            }
+            notes->setContentsMargins(0, state.notes.isEmpty() ? 0 : 6, 0, 0);
+            for (const QString &note : std::as_const(state.notes)) {
+                auto *text = dim(new QLabel(note));
+                text->setWordWrap(true);
+                text->setTextInteractionFlags(Qt::TextSelectableByMouse);
+                notes->addWidget(text);
+            }
+            clearButton->setVisible(state.loss != 0);
+            clearRow->setContentsMargins(0, state.loss != 0 ? 8 : 0, 0, 0);
+            if (open) { // (as much taller or shorter as what it says, once the new lines are in)
+                QTimer::singleShot(0, options, [fit, before] {
+                    fit(before);
+                });
+            }
+        };
 
         section(tr2("The list", "La lista"));
         QSettings listSettings(QStringLiteral("ng-recent"), QStringLiteral("list"));
@@ -574,7 +722,7 @@ int main(int argc, char **argv)
         // (what all of this is and what it keeps, a click away from where one decides about it)
         QPushButton *about = buttons->addButton(tr2("Info", "Info"), QDialogButtonBox::HelpRole);
         about->setIcon(QIcon::fromTheme(QStringLiteral("help-about")));
-        QObject::connect(about, &QPushButton::clicked, options, [options, state] {
+        QObject::connect(about, &QPushButton::clicked, options, [&options, &state] {
             showInfo(options, state);
         });
         layout->addWidget(buttons);
@@ -619,13 +767,19 @@ int main(int argc, char **argv)
             options->accept();
             refresh();
         });
+        showInOptions();
+        options->adjustSize();
+        fit(0);
         options->show();
         // (a picture of the window, to look at it without a desktop: NG_RECENT_STATUS_SHOT=file)
         const QString shot = qEnvironmentVariable("NG_RECENT_STATUS_SHOT");
         if (!shot.isEmpty()) {
-            // (a file name with "info" in it: the picture is of the Info window)
+            // (a file name with "info" in it: the picture is of the Info window; with "cleared": after the button)
+            if (shot.contains(QLatin1String("cleared"))) {
+                QTimer::singleShot(200, clearButton, &QPushButton::click);
+            }
             QWidget *pictured = shot.contains(QLatin1String("info")) ? static_cast<QWidget *>(showInfo(options, state)) : options.data();
-            QTimer::singleShot(400, options, [pictured, shot] {
+            QTimer::singleShot(600, options, [pictured, shot] {
                 pictured->grab().save(shot);
                 QCoreApplication::quit();
             });
@@ -634,7 +788,10 @@ int main(int argc, char **argv)
     // a click: the state said in a notification (there is no window to show)
     QObject::connect(&item, &KStatusNotifierItem::activateRequested, &app, [&] {
         refresh();
-        const State state = look();
+        if (state.loss != 0) {
+            lossMessage.show(state);
+            return;
+        }
         item.showMessage(state.headline, state.lines.join(QLatin1Char('\n')), QStringLiteral("ngfsevents"), 10000);
     });
 

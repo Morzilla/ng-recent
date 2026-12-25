@@ -146,6 +146,8 @@ gdbus call --session --dest org.ng.Recent1 --object-path /org/ng/Recent1 \
 `ng-recent-status` starts with the Plasma session and says whether everything behind the list works: the
 ng-fsevents service runs, it can listen to this home, no changes were lost lately, how much the journals hold.
 Without the service the list still works, and the icon says what it then does not see (as in the picture).
+A loss of changes is over when it is told: **Clear the errors**, in the menu, the options or the notification, takes
+the mark off until the next one. What is still wrong (the service stopped, a home it cannot listen to) stays shown.
 Its options can keep it hidden unless something is wrong, and open the list of files and folders the service
 leaves out. It is built when KF6StatusNotifierItem is found.
 

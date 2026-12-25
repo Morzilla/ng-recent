@@ -16,6 +16,7 @@
 #include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QTimeZone>
 #include <QUrl>
 #include <QXmlStreamReader>
 
@@ -330,8 +331,10 @@ struct Collector {
             if (name.endsWith(QLatin1String(".part")) || name.endsWith(QLatin1String(".crdownload")) || name.endsWith(QLatin1Char('~'))) {
                 continue;
             }
-            const qint64 born = info.birthTime().isValid() ? info.birthTime().toMSecsSinceEpoch() : 0;
-            const qint64 changed = info.lastModified().toMSecsSinceEpoch();
+            // (asked for in UTC: a moment is the same number in any zone, and each local time costs a look at /etc/localtime)
+            const QDateTime birth = info.birthTime(QTimeZone::UTC);
+            const qint64 born = birth.isValid() ? birth.toMSecsSinceEpoch() : 0;
+            const qint64 changed = info.lastModified(QTimeZone::UTC).toMSecsSinceEpoch();
             Event event;
             event.path = info.absoluteFilePath();
             event.folder = info.isDir();
@@ -652,12 +655,16 @@ Listing listing(int days, int limit, int groupFrom, bool withOpened)
     }
     for (const Event &event : std::as_const(collector.newest)) {
         quint64 operation = grouped.contains(event.operation) ? event.operation : 0;
-        if (operation == 0 && event.operation == 0) {
+        if (operation == 0 && event.operation == 0 && (event.kind == Created || event.kind == Modified || event.kind == Added)) {
             // known from the dates only (the service keeps the first files of a long operation, or was not asked
             // about this one): part of an operation when it lies in its folder and changed while it went on
             for (auto it = grouped.cbegin(); it != grouped.cend(); ++it) {
-                const bool inside = event.path.startsWith(it->folder + QLatin1Char('/')) || event.path == it->folder;
-                if (inside && event.when >= it->first - 2000 && event.when <= it->last + 2000 && (event.kind == Created || event.kind == Modified || event.kind == Added)) {
+                // (thousands of files by thousands of operations: the moment first, which leaves few, and no text made to compare)
+                if (event.when < it->first - 2000 || event.when > it->last + 2000) {
+                    continue;
+                }
+                const QString &folder = it->folder;
+                if (event.path.startsWith(folder) && (event.path.size() == folder.size() || event.path.at(folder.size()) == QLatin1Char('/'))) {
                     operation = it.key();
                     break;
                 }

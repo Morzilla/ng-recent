@@ -154,11 +154,14 @@ State look(qint64 cleared)
                 state.level = State::Limited;
                 state.loss = overflowed;
                 state.headline = tr2("Recent files: some changes were lost", "File recenti: alcune modifiche sono andate perse");
-                // (the list always reads the dates of the files too, two folders deep: see scan() in events.cpp)
-                state.lines << tr2("Too many changes at once on %1: the service lost some of them. Files in Documents, Downloads and the like "
-                                   "are listed all the same, by their dates; deeper in the home some may be missing until they change again.",
-                                   "Troppe modifiche insieme il %1: il servizio ne ha perse alcune. I file in Documenti, Scaricati e simili ci "
-                                   "sono lo stesso, dalle loro date; più in profondità nella home qualcuno può mancare finché non cambia di nuovo.")
+                // (the list always reads the dates of the files too, in those folders and in the ones just inside them: see
+                // scan() in events.cpp)
+                state.lines << tr2("Too many changes at once on %1: the service lost some of them. Files placed directly in Documents, Downloads "
+                                   "and the like, or in a folder just inside them, are listed all the same, by their dates; deeper down some may be "
+                                   "missing until they change again.",
+                                   "Troppe modifiche insieme il %1: il servizio ne ha perse alcune. I file che stanno direttamente in Documenti, "
+                                   "Scaricati e simili, o in una cartella subito dentro, ci sono lo stesso, dalle loro date; più in profondità qualcuno "
+                                   "può mancare finché non cambia di nuovo.")
                                    .arg(when);
                 state.notes << state.lines.constLast();
             } else if (overflowed > 0 && ago < 14 * 24 * 3600) { // (as long as the journal it is missing from)
@@ -395,6 +398,9 @@ int main(int argc, char **argv)
         }
         settings.setValue(QStringLiteral("ClearedLoss"), loss);
         settings.sync();
+        if (settings.status() != QSettings::NoError) { // (cleared until the program is started again: said where one looks for why)
+            qWarning("ng-recent-status: cannot write %s, this loss will be told again at the next start", qPrintable(settings.fileName()));
+        }
         lossMessage.close();
         refresh();
     };
@@ -526,11 +532,19 @@ int main(int argc, char **argv)
         clearRow->addWidget(clearButton);
         layout->addLayout(clearRow);
         // As tall as its texts, plus what the user made it taller than \a before. (Left to itself a window opens at two
-        // thirds of the screen at most, and with something to tell in it the explanations below were cut)
+        // thirds of the screen at most, and with something to tell in it the explanations below were cut.) On a low screen,
+        // where they do not fit, wider: the texts take fewer lines
         const auto fit = [&options, layout](int before) {
-            const int needed = layout->heightForWidth(options->width());
+            if (before > 0 && layout->heightForWidth(options->width()) == before) {
+                return; // (nothing to make room for: the size the user gave it, or a maximised window, stays)
+            }
+            const QSize most = options->screen()->availableGeometry().size() - QSize(48, 48); // (its title bar)
             const int extra = before > 0 ? qMax(0, options->height() - before) : 0;
-            options->resize(options->width(), qMin(needed + extra, options->screen()->availableGeometry().height() - 48)); // (its title bar)
+            int width = options->width();
+            while (layout->heightForWidth(width) > most.height() && width + 20 <= qMin(most.width(), 900)) {
+                width += 20;
+            }
+            options->resize(width, qMin(layout->heightForWidth(width) + extra, most.height()));
         };
         showInOptions = [&, layout, dim, drawMark, fit, headline, under, facts, notes, clearRow, clearButton] {
             const bool open = options->isVisible();
@@ -561,6 +575,12 @@ int main(int argc, char **argv)
                 text->setWordWrap(true);
                 text->setTextInteractionFlags(Qt::TextSelectableByMouse);
                 notes->addWidget(text);
+            }
+            if (state.loss == 0 && clearButton->hasFocus()) {
+                // (hidden with the focus in it, it would pass it on to the check box below: the next Space ticked that)
+                if (auto *buttons = options->findChild<QDialogButtonBox *>()) {
+                    buttons->button(QDialogButtonBox::Ok)->setFocus();
+                }
             }
             clearButton->setVisible(state.loss != 0);
             clearRow->setContentsMargins(0, state.loss != 0 ? 8 : 0, 0, 0);

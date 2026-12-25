@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ng-recent\n"
 "Report-Msgid-Bugs-To: https://github.com/Morzilla/ng-recent/issues\n"
-"POT-Creation-Date: 2026-12-17 15:24+0100\n"
+"POT-Creation-Date: 2026-12-25 20:56+0100\n"
 "PO-Revision-Date: 2026-12-17 14:43+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -144,7 +144,7 @@ msgstr "Это отдельный необязательный компонен�
 msgid "File change service"
 msgstr "Служба изменений файлов"
 
-#: src/status.cpp:123 src/status.cpp:199
+#: src/status.cpp:123 src/status.cpp:202
 msgid "not running"
 msgstr "не запущена"
 
@@ -199,16 +199,16 @@ msgstr "работает с %1"
 msgid "Recent files: some changes were lost"
 msgstr "Последние файлы: часть изменений потеряна"
 
-#: src/status.cpp:158
+#: src/status.cpp:159
 #, qt-format
-msgid "Too many changes at once on %1: the service lost some of them. Files in Documents, Downloads and the like are listed all the same, by their dates; deeper in the home some may be missing until they change again."
-msgstr "Слишком много изменений сразу, %1: часть из них служба потеряла. Файлы в «Документах», «Загрузках» и подобных папках всё равно есть в списке, по их датам; глубже в домашней папке некоторых может не быть, пока они снова не изменятся."
+msgid "Too many changes at once on %1: the service lost some of them. Files placed directly in Documents, Downloads and the like, or in a folder just inside them, are listed all the same, by their dates; deeper down some may be missing until they change again."
+msgstr "Слишком много изменений сразу, %1: часть из них служба потеряла. Файлы, лежащие прямо в «Документах», «Загрузках» и подобных папках или в папке сразу внутри них, всё равно есть в списке, по их датам; глубже некоторых может не быть, пока они снова не изменятся."
 
-#: src/status.cpp:165
+#: src/status.cpp:168
 msgid "Changes last lost"
 msgstr "Последняя потеря изменений"
 
-#: src/status.cpp:169
+#: src/status.cpp:172
 #, qt-format
 msgid "kept %1 day"
 msgid_plural "kept %1 days"
@@ -216,115 +216,115 @@ msgstr[0] "хранится %1 день"
 msgstr[1] "хранится %1 дня"
 msgstr[2] "хранится %1 дней"
 
-#: src/status.cpp:171
+#: src/status.cpp:174
 #, qt-format
 msgid "Files in the service's journal: %1 (%2)"
 msgstr "Файлов в журнале службы: %1 (%2)"
 
-#: src/status.cpp:172
+#: src/status.cpp:175
 msgid "Files in its journal"
 msgstr "Файлов в журнале"
 
-#: src/status.cpp:176
+#: src/status.cpp:179
 #, qt-format
 msgid "What programs told they did: %1 (at most 400 KiB)"
 msgstr "Сообщения программ о своих действиях: %1 (не более 400 КиБ)"
 
-#: src/status.cpp:177
+#: src/status.cpp:180
 msgid "What programs told they did: none yet"
 msgstr "Сообщения программ о своих действиях: пока нет"
 
-#: src/status.cpp:178
+#: src/status.cpp:181
 msgid "What programs told they did"
 msgstr "Сообщения программ о своих действиях"
 
-#: src/status.cpp:179
+#: src/status.cpp:182
 #, qt-format
 msgid "%1 of at most 400 KiB"
 msgstr "%1, не более 400 КиБ"
 
-#: src/status.cpp:179
+#: src/status.cpp:182
 msgid "none yet"
 msgstr "пока нет"
 
-#: src/status.cpp:181
+#: src/status.cpp:184
 msgid "This is still going on, so it cannot be cleared: it goes away by itself once it is solved."
 msgstr "Проблема ещё не устранена, поэтому её нельзя очистить: она исчезнет сама, когда будет решена."
 
-#: src/status.cpp:194
+#: src/status.cpp:197
 msgid "Recent files: about"
 msgstr "Последние файлы: сведения"
 
-#: src/status.cpp:202
+#: src/status.cpp:205
 #, qt-format
 msgid "<h3>Recent Files</h3><p>The list of what happened lately to your files, shown by Dolphin NG and by the Open/Save window (Dialog NG): what was made, modified, downloaded, and with which application.</p><p><b>Two parts work for it.</b><br><b>ng-recent</b> (version %1) builds the list. It runs as you, only when the list is looked at, and by itself it reads the dates of the files in your folders.<br><b>ng-fsevents</b> (version %2) is a system service, optional. It asks the kernel which files change anywhere in your home, also with every program closed, and tells which program changed them.</p><p><b>What the service keeps.</b> The names of the files that changed, when, and the program: never what is in a file. Its journal lasts 14 days and each user gets only their own entries. Nothing leaves this computer.</p><p><b>What it leaves out.</b> For everyone: <code>/etc/ng-fsevents/exclude</code> (hidden files and folders, the disks of virtual machines, as it comes). For you: <code>%3exclude</code>, and <code>%3include</code> to record only some things, <code>%3always</code> for hidden folders where programs keep files of yours (Telegram's downloads are there already, in <code>/etc/ng-fsevents/always</code>). All a button away in the options.</p><p><b>Where it cannot work.</b> A home folder on a network share, on FUSE or on the overlay of a live system cannot be watched as a whole: the list then works from the dates of the files alone.</p><p>Free software by Morzilla, written with Claude (Anthropic); LGPL-2.1-or-later.<br><a href=\"https://github.com/Morzilla/ng-recent\">github.com/Morzilla/ng-recent</a> · <a href=\"https://github.com/Morzilla/ng-fsevents\">github.com/Morzilla/ng-fsevents</a></p>"
 msgstr "<h3>Последние файлы</h3><p>Список того, что недавно произошло с вашими файлами, который показывают Dolphin NG и окно открытия и сохранения (Dialog NG): что было создано, изменено, загружено и в каком приложении.</p><p><b>Его составляют два компонента.</b><br><b>ng-recent</b> (версия %1) строит список. Он работает от вашего имени, только когда список просматривают, и сам читает даты файлов в ваших папках.<br><b>ng-fsevents</b> (версия %2) — системная служба, необязательная. Она спрашивает у ядра, какие файлы меняются во всей вашей домашней папке, даже когда все программы закрыты, и сообщает, какая программа их изменила.</p><p><b>Что хранит служба.</b> Имена изменённых файлов, время и программу, но никогда не содержимое файлов. Журнал хранится 14 дней, и каждый пользователь получает только свои записи. Ничто не покидает этот компьютер.</p><p><b>Что она исключает.</b> Для всех: <code>/etc/ng-fsevents/exclude</code> (скрытые файлы и папки, диски виртуальных машин — в исходном виде). Для вас: <code>%3exclude</code>, а также <code>%3include</code>, чтобы записывать только некоторые вещи, и <code>%3always</code> для скрытых папок, в которых программы хранят ваши файлы (загрузки Telegram уже указаны в <code>/etc/ng-fsevents/always</code>). Всё это открывается кнопками в окне параметров.</p><p><b>Где она не может работать.</b> Домашнюю папку на сетевом ресурсе, в FUSE или на overlay live-системы нельзя отслеживать целиком: тогда список работает только по датам файлов.</p><p>Свободная программа, автор Morzilla, написана с помощью Claude (Anthropic); LGPL-2.1-or-later.<br><a href=\"https://github.com/Morzilla/ng-recent\">github.com/Morzilla/ng-recent</a> · <a href=\"https://github.com/Morzilla/ng-fsevents\">github.com/Morzilla/ng-fsevents</a></p>"
 
-#: src/status.cpp:288 src/status.cpp:348
+#: src/status.cpp:291 src/status.cpp:351
 msgid "Recent files"
 msgstr "Последние файлы"
 
-#: src/status.cpp:289 src/status.cpp:354 src/status.cpp:520
+#: src/status.cpp:292 src/status.cpp:357 src/status.cpp:526
 msgid "Clear the errors"
 msgstr "Очистить ошибки"
 
-#: src/status.cpp:353
+#: src/status.cpp:356
 msgid "Check again"
 msgstr "Проверить ещё раз"
 
-#: src/status.cpp:356
+#: src/status.cpp:359
 msgid "Options…"
 msgstr "Параметры…"
 
-#: src/status.cpp:357
+#: src/status.cpp:360
 msgid "About…"
 msgstr "Сведения…"
 
-#: src/status.cpp:416
+#: src/status.cpp:422
 msgid "Recent files: options"
 msgstr "Последние файлы: параметры"
 
-#: src/status.cpp:510
+#: src/status.cpp:516
 msgid "State"
 msgstr "Состояние"
 
-#: src/status.cpp:540
+#: src/status.cpp:554
 msgid "The list also tells what programs changed, and which one did it."
 msgstr "Список также сообщает, что изменили программы и какая именно."
 
-#: src/status.cpp:542
+#: src/status.cpp:556
 msgid "It works again: only something of that moment may be missing."
 msgstr "Всё снова работает: может не хватать только чего-то из того момента."
 
-#: src/status.cpp:544
+#: src/status.cpp:558
 msgid "The list works, with less to tell."
 msgstr "Список работает, но сообщает меньше."
 
-#: src/status.cpp:545
+#: src/status.cpp:559
 msgid "The list works from the dates of the files only."
 msgstr "Список работает только по датам файлов."
 
-#: src/status.cpp:574
+#: src/status.cpp:594
 msgid "The list"
 msgstr "Список"
 
-#: src/status.cpp:576
+#: src/status.cpp:596
 msgid "List the files that were only opened too"
 msgstr "Включать в список и файлы, которые только открывали"
 
-#: src/status.cpp:580
+#: src/status.cpp:600
 msgid "Show the icon in the tray only when something is wrong"
 msgstr "Показывать значок в системном лотке только при неполадках"
 
-#: src/status.cpp:585
+#: src/status.cpp:605
 msgid "What is recorded"
 msgstr "Что записывается"
 
-#: src/status.cpp:587
+#: src/status.cpp:607
 msgid "no entries"
 msgstr "нет записей"
 
-#: src/status.cpp:587
+#: src/status.cpp:607
 #, qt-format
 msgid "%1 entry"
 msgid_plural "%1 entries"
@@ -332,43 +332,43 @@ msgstr[0] "%1 запись"
 msgstr[1] "%1 записи"
 msgstr[2] "%1 записей"
 
-#: src/status.cpp:602
+#: src/status.cpp:622
 msgid "Edit…"
 msgstr "Изменить…"
 
-#: src/status.cpp:609
+#: src/status.cpp:629
 msgid "Left out"
 msgstr "Исключено"
 
-#: src/status.cpp:610
+#: src/status.cpp:630
 msgid "One per line: a name with * (\"*.iso\") or a folder (\"KVM/\"). Hidden things and the disks of virtual machines are left out already, for everyone."
 msgstr "По одному в строке: имя со знаком * («*.iso») или папка («KVM/»). Скрытые объекты и диски виртуальных машин уже исключены для всех."
 
-#: src/status.cpp:614
+#: src/status.cpp:634
 msgid "Only these"
 msgstr "Только это"
 
-#: src/status.cpp:614
+#: src/status.cpp:634
 msgid "everything"
 msgstr "всё"
 
-#: src/status.cpp:615
+#: src/status.cpp:635
 msgid "Empty: everything is recorded. With entries (\"*.docx\", \"Documents/\"), only those are."
 msgstr "Пусто: записывается всё. Если есть записи («*.docx», «Documents/»), записывается только указанное."
 
-#: src/status.cpp:634 src/status.cpp:656
+#: src/status.cpp:654 src/status.cpp:676
 msgid "Recorded all the same"
 msgstr "Записывать всё равно"
 
-#: src/status.cpp:635
+#: src/status.cpp:655
 msgid "Folders recorded even though hidden or left out, where programs keep files of yours (\"~/.var/app/*/Downloads/\"). Telegram's downloads are there already, for everyone."
 msgstr "Папки, которые записываются, даже если они скрыты или исключены: там, где программы хранят ваши файлы («~/.var/app/*/Downloads/»). Загрузки Telegram уже включены для всех."
 
-#: src/status.cpp:664
+#: src/status.cpp:684
 msgid "They are read again as soon as they are saved."
 msgstr "Они перечитываются сразу после сохранения."
 
-#: src/status.cpp:673
+#: src/status.cpp:693
 msgid ""
 "# The only things the file change service (ng-fsevents) records, one entry per line.\n"
 "# While this file has no entries, everything is recorded. What the other file leaves out\n"
@@ -386,7 +386,7 @@ msgstr ""
 "# Папка в домашней папке:           Documents/\n"
 "# Если указаны и имена, и папки, файл должен подходить под одно из имён и одну из папок.\n"
 
-#: src/status.cpp:694
+#: src/status.cpp:714
 msgid ""
 "# Folders the file change service (ng-fsevents) records for you all the same, even though they\n"
 "# are hidden or left out: places where programs keep files that are your own.\n"
@@ -412,11 +412,11 @@ msgstr ""
 "#   ~/.var/app/com.example.App/data/files/\n"
 "#   ~/.local/share/*/attachments/\n"
 
-#: src/status.cpp:723
+#: src/status.cpp:743
 msgid "Info"
 msgstr "Сведения"
 
-#: src/status.cpp:733
+#: src/status.cpp:753
 msgid ""
 "# What the file change service (ng-fsevents) leaves out for you, one entry per line.\n"
 "#\n"

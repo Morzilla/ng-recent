@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QLocale>
+#include <QLockFile>
 #include <QRegularExpression>
 #include <QSet>
 #include <QSettings>
@@ -21,14 +22,24 @@
 #include <QXmlStreamReader>
 
 #include <algorithm>
+#include <cerrno>
+#include <memory>
+#include <vector>
 #include <sys/xattr.h>
 
 namespace NgRecent
 {
 static QString attribute(const QString &path, const char *name)
 {
+    const QByteArray file = QFile::encodeName(path);
     char value[1024];
-    const ssize_t size = getxattr(QFile::encodeName(path).constData(), name, value, sizeof(value));
+    ssize_t size = getxattr(file.constData(), name, value, sizeof(value));
+    if (size < 0 && errno == ERANGE) {
+        // (a longer one: the signed address of a download easily is)
+        QByteArray longer(64 * 1024, Qt::Uninitialized);
+        size = getxattr(file.constData(), name, longer.data(), longer.size());
+        return size > 0 ? QString::fromUtf8(longer.constData(), size) : QString();
+    }
     return size > 0 ? QString::fromUtf8(value, int(size)) : QString();
 }
 
@@ -41,6 +52,11 @@ bool note(const QString &path, Kind kind, const QString &detail, const QString &
 {
     const QString file = journalPath();
     QDir().mkpath(QFileInfo(file).absolutePath());
+    // (Dolphin NG and ng-recentd write here, each when it has something to say: one at a time, or what one adds while the
+    // other shortens the file is lost)
+    QLockFile lock(file + QStringLiteral(".lock"));
+    lock.setStaleLockTime(5000);
+    lock.tryLock(1000); // (not had: written all the same)
     QFile journal(file);
     // (kept short: past 400 KiB the older half goes)
     if (journal.size() > 400 * 1024 && journal.open(QIODevice::ReadOnly)) {
@@ -55,6 +71,7 @@ bool note(const QString &path, Kind kind, const QString &detail, const QString &
     if (!journal.open(QIODevice::WriteOnly | QIODevice::Append)) {
         return false;
     }
+    journal.setPermissions(QFile::ReadOwner | QFile::WriteOwner); // (what one does to one's files is nobody else's)
     // (a tab or a new line in a name is written as \t or \n, a backslash doubled: the reader gets the same name back)
     auto clean = [](QString text) {
         return text.replace(QLatin1Char('\\'), QLatin1String("\\\\")).replace(QLatin1Char('\t'), QLatin1String("\\t")).replace(QLatin1Char('\n'), QLatin1String("\\n"));
@@ -187,8 +204,82 @@ struct Operation {
     QString tool; // the bare name of the program, when it is no application
 };
 
+// What this user asked never to see again (Dolphin NG's "Always leave this folder out" and "...these files out"): the
+// file change service's own list, ~/.config/ng-fsevents/exclude, written as it reads it. The service leaves those out
+// by itself; the dates of the files, the journal and the desktop's recent documents brought them back
+struct LeftOut {
+    QStringList folders;
+    QList<QRegularExpression> folderNames, names;
+
+    LeftOut()
+    {
+        QFile file(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/ng-fsevents/exclude"));
+        if (!file.open(QIODevice::ReadOnly)) {
+            return;
+        }
+        const QStringList lines = QString::fromUtf8(file.read(64 * 1024)).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        for (QString line : lines) {
+            line = line.trimmed();
+            if (line.isEmpty() || line.startsWith(QLatin1Char('#'))) {
+                continue;
+            }
+            const QString single = line.endsWith(QLatin1Char('/')) ? line.chopped(1) : QString();
+            if (!single.isEmpty() && !single.contains(QLatin1Char('/')) && (single.contains(QLatin1Char('*')) || single.contains(QLatin1Char('?')))) {
+                folderNames.append(QRegularExpression::fromWildcard(single, Qt::CaseInsensitive));
+            } else if (line.contains(QLatin1Char('/'))) {
+                if (line.startsWith(QLatin1String("~/"))) {
+                    line.remove(0, 2);
+                }
+                const QString folder = QDir::cleanPath(line.startsWith(QLatin1Char('/')) ? line : QDir::homePath() + QLatin1Char('/') + line);
+                if (folder != QDir::homePath()) {
+                    folders.append(folder);
+                    // (by its other names too: reached through a link, or with the home's real path written)
+                    const QString real = QFileInfo(folder).canonicalFilePath(), realHome = QFileInfo(QDir::homePath()).canonicalFilePath();
+                    for (const QString &other : {real, !real.isEmpty() && real.startsWith(realHome + QLatin1Char('/')) ? QDir::homePath() + real.mid(realHome.size()) : QString()}) {
+                        if (!other.isEmpty() && other != QDir::homePath() && other != realHome && !folders.contains(other)) {
+                            folders.append(other);
+                        }
+                    }
+                }
+            } else {
+                names.append(QRegularExpression::fromWildcard(line, Qt::CaseInsensitive));
+            }
+        }
+    }
+
+    bool has(const QString &path) const
+    {
+        const auto matches = [](const QList<QRegularExpression> &patterns, QStringView name) {
+            return std::any_of(patterns.cbegin(), patterns.cend(), [name](const QRegularExpression &pattern) {
+                return pattern.matchView(name).hasMatch();
+            });
+        };
+        for (const QString &folder : folders) {
+            if (path.startsWith(folder) && (path.size() == folder.size() || path.at(folder.size()) == QLatin1Char('/'))) {
+                return true;
+            }
+        }
+        const qsizetype slash = path.lastIndexOf(QLatin1Char('/'));
+        if (!names.isEmpty() && matches(names, QStringView(path).mid(slash + 1))) {
+            return true;
+        }
+        if (!folderNames.isEmpty()) {
+            const QString home = QDir::homePath() + QLatin1Char('/');
+            const QStringView folder = QStringView(path).left(slash);
+            for (const QStringView part : folder.mid(folder.startsWith(home) ? home.size() : 0).split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
+                if (matches(folderNames, part)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+};
+
 struct Collector {
     qint64 since = 0;
+    qint64 until = 0; // now, or a moment later: a date past it is not when something happened (a clock that was wrong)
+    const LeftOut left;
     QHash<QString, Event> newest;
     QHash<QString, qint64> toldAt; // when the action a line shows was said, where the line has a later time
     QHash<quint64, Operation> operations;
@@ -252,7 +343,7 @@ struct Collector {
 
     void add(const Event &event)
     {
-        if (event.when < since || event.path.isEmpty() || leftOut(event.path)) {
+        if (event.when < since || event.when > until || event.path.isEmpty() || leftOut(event.path)) {
             return;
         }
         auto it = newest.find(event.path);
@@ -314,65 +405,93 @@ struct Collector {
         }
     }
 
-    // the folders people keep their things in, two levels deep: what is new in them, by the dates of the files
-    void scan(const QString &folder, int depth, int *budget)
+    // a folder people keep their things in, and those inside it still to be looked at
+    struct Walk {
+        QList<std::pair<QString, int>> waiting; // folder, how deep to go from there
+        std::unique_ptr<QDirIterator> entries;
+        int depth = 1;
+    };
+
+    // The folders people keep their things in, two levels deep: what is new in them, by the dates of the files. At most
+    // budget entries are looked at, a few of each folder in turn, and a folder's own files before those of the folders
+    // in it: one with a hundred thousand files does not leave the others out
+    void scan(std::vector<Walk> walks, int budget)
     {
-        if (*budget <= 0) {
+        bool more = true;
+        while (more && budget > 0) {
+            more = false;
+            for (Walk &walk : walks) {
+                for (int turn = 0; turn < 200 && budget > 0; ++turn) {
+                    while ((!walk.entries || !walk.entries->hasNext()) && !walk.waiting.isEmpty()) {
+                        const auto [folder, depth] = walk.waiting.takeFirst();
+                        // (one entry at a time, never its whole list)
+                        walk.entries = std::make_unique<QDirIterator>(folder, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot);
+                        walk.depth = depth;
+                    }
+                    if (!walk.entries || !walk.entries->hasNext()) {
+                        break;
+                    }
+                    --budget;
+                    look(walk.entries->nextFileInfo(), &walk);
+                    more = true;
+                }
+            }
+        }
+    }
+
+    void look(const QFileInfo &info, Walk *walk)
+    {
+        const QString name = info.fileName();
+        if (name.endsWith(QLatin1String(".part")) || name.endsWith(QLatin1String(".crdownload")) || name.endsWith(QLatin1Char('~'))) {
             return;
         }
-        // (one entry at a time: a folder of a hundred thousand files costs what is left of the budget, not its whole list)
-        QDirIterator entries(folder, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot);
-        while (entries.hasNext()) {
-            if (--*budget < 0) {
+        // (asked for in UTC: a moment is the same number in any zone, and each local time costs a look at /etc/localtime)
+        const QDateTime birth = info.birthTime(QTimeZone::UTC);
+        const qint64 born = birth.isValid() ? birth.toMSecsSinceEpoch() : 0;
+        qint64 changed = info.lastModified(QTimeZone::UTC).toMSecsSinceEpoch();
+        if (changed > until) {
+            changed = born; // (a date still to come, a camera's or a program's: it kept the file first in the list for years)
+        }
+        Event event;
+        event.path = info.absoluteFilePath();
+        event.folder = info.isDir();
+        if (event.folder) {
+            if (left.has(event.path)) {
                 return;
             }
-            const QFileInfo info = entries.nextFileInfo();
-            const QString name = info.fileName();
-            if (name.endsWith(QLatin1String(".part")) || name.endsWith(QLatin1String(".crdownload")) || name.endsWith(QLatin1Char('~'))) {
-                continue;
+            // (a folder's own date moves with every file put in it: only its making counts)
+            if (born >= since) {
+                event.kind = Created;
+                event.when = born;
+                add(event);
             }
-            // (asked for in UTC: a moment is the same number in any zone, and each local time costs a look at /etc/localtime)
-            const QDateTime birth = info.birthTime(QTimeZone::UTC);
-            const qint64 born = birth.isValid() ? birth.toMSecsSinceEpoch() : 0;
-            const qint64 changed = info.lastModified(QTimeZone::UTC).toMSecsSinceEpoch();
-            Event event;
-            event.path = info.absoluteFilePath();
-            event.folder = info.isDir();
-            if (event.folder) {
-                // (a folder's own date moves with every file put in it: only its making counts)
-                if (born >= since) {
-                    event.kind = Created;
-                    event.when = born;
-                    add(event);
-                }
-                if (depth > 1 && !info.isSymLink()) {
-                    scan(event.path, depth - 1, budget);
-                }
-                continue;
+            if (walk->depth > 1 && !info.isSymLink()) {
+                walk->waiting.append({event.path, walk->depth - 1});
             }
-            event.when = qMax(born, changed);
-            if (event.when < since) {
-                continue;
-            }
-            event.kind = born > changed + 5000 ? Added : (born > 0 && changed > born + 5000) ? Modified : Created;
-            const QString action = attribute(event.path, "user.dolphin-ng.made-by");
-            const QString origin = attribute(event.path, "user.xdg.origin.url");
-            if (!action.isEmpty() && event.kind != Modified) {
-                event.kind = Made;
-                event.detail = action;
-                event.source = attribute(event.path, "user.dolphin-ng.made-from");
-            } else if (!origin.isEmpty() && event.kind != Modified) {
-                QString host = QUrl(origin).host();
-                if (host.startsWith(QLatin1String("www."))) {
-                    host = host.mid(4);
-                }
-                if (!host.isEmpty()) {
-                    event.kind = Downloaded;
-                    event.detail = host;
-                }
-            }
-            add(event);
+            return;
         }
+        event.when = qMax(born, changed);
+        if (event.when < since || left.has(event.path)) {
+            return;
+        }
+        event.kind = born > changed + 5000 ? Added : (born > 0 && changed > born + 5000) ? Modified : Created;
+        const QString action = attribute(event.path, "user.dolphin-ng.made-by");
+        const QString origin = attribute(event.path, "user.xdg.origin.url");
+        if (!action.isEmpty() && event.kind != Modified) {
+            event.kind = Made;
+            event.detail = action;
+            event.source = attribute(event.path, "user.dolphin-ng.made-from");
+        } else if (!origin.isEmpty() && event.kind != Modified) {
+            QString host = QUrl(origin).host();
+            if (host.startsWith(QLatin1String("www."))) {
+                host = host.mid(4);
+            }
+            if (!host.isEmpty()) {
+                event.kind = Downloaded;
+                event.detail = host;
+            }
+        }
+        add(event);
     }
 
     // the desktop's recent documents: what applications opened
@@ -383,19 +502,29 @@ struct Collector {
             return;
         }
         QXmlStreamReader xml(&file);
+        QUrl url;
+        QDateTime when;
         while (!xml.atEnd()) {
-            if (xml.readNext() != QXmlStreamReader::StartElement || xml.name() != QLatin1String("bookmark")) {
+            const QXmlStreamReader::TokenType token = xml.readNext();
+            if (token == QXmlStreamReader::StartElement && xml.name() == QLatin1String("bookmark")) {
+                url = QUrl(xml.attributes().value(QLatin1String("href")).toString());
+                when = QDateTime();
+                for (const QLatin1String date : {QLatin1String("visited"), QLatin1String("modified")}) {
+                    if (!when.isValid() || when.toMSecsSinceEpoch() > until) {
+                        when = QDateTime::fromString(xml.attributes().value(date).toString(), Qt::ISODate);
+                    }
+                }
                 continue;
             }
-            const QUrl url(xml.attributes().value(QLatin1String("href")).toString());
-            if (!url.isLocalFile()) {
+            if (token == QXmlStreamReader::StartElement && xml.name() == QLatin1String("private")) {
+                url.clear(); // (the application that opened it asked that others do not show it)
                 continue;
             }
-            QDateTime when = QDateTime::fromString(xml.attributes().value(QLatin1String("visited")).toString(), Qt::ISODate);
-            if (!when.isValid()) {
-                when = QDateTime::fromString(xml.attributes().value(QLatin1String("modified")).toString(), Qt::ISODate);
+            // (at its end: whether it is private is said inside it)
+            if (token != QXmlStreamReader::EndElement || xml.name() != QLatin1String("bookmark")) {
+                continue;
             }
-            if (!when.isValid() || when.toMSecsSinceEpoch() < since) {
+            if (!url.isLocalFile() || !when.isValid() || when.toMSecsSinceEpoch() < since || left.has(url.toLocalFile())) {
                 continue;
             }
             const QFileInfo info(url.toLocalFile());
@@ -423,13 +552,13 @@ struct Collector {
         if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
             return; // (not installed, or not running: the list is made without it)
         }
-        serviceAnswered = true;
         const QDBusArgument list = reply.arguments().constFirst().value<QDBusArgument>();
         // (the last field was a count in the service's first version, and is the operation now)
         const bool withOperations = reply.signature() == QLatin1String("a(sxusst)");
         if (list.currentType() != QDBusArgument::ArrayType || (!withOperations && reply.signature() != QLatin1String("a(sxussu)"))) {
             return;
         }
+        serviceAnswered = true;
         const Applications &applications = desktopApplications();
         list.beginArray();
         while (!list.atEnd()) {
@@ -543,7 +672,7 @@ struct Collector {
             }
             const QFileInfo info(f.at(2));
             const int kind = f.at(1).toInt();
-            if (!info.exists() || kind < Created || kind > ManyChanged) {
+            if (left.has(f.at(2)) || !info.exists() || kind < Created || kind > ManyChanged) {
                 continue;
             }
             Event event;
@@ -592,20 +721,26 @@ QString applicationOf(qint64 pid)
 
 static void collect(Collector &collector, int days, bool withOpened = false)
 {
-    collector.since = QDateTime::currentMSecsSinceEpoch() - qint64(days) * 86400000;
-    QSet<QString> roots;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    collector.since = now - qint64(days) * 86400000;
+    collector.until = now + 60000;
+    // (the home itself first: its own files and new folders, not what is in them)
+    std::vector<Collector::Walk> walks(1);
+    walks.front().waiting.append({QDir::homePath(), 1});
+    QStringList roots;
     for (const QStandardPaths::StandardLocation place : {QStandardPaths::DownloadLocation, QStandardPaths::DesktopLocation, QStandardPaths::DocumentsLocation,
                                                          QStandardPaths::PicturesLocation, QStandardPaths::MoviesLocation, QStandardPaths::MusicLocation}) {
         const QString folder = QStandardPaths::writableLocation(place);
         if (!folder.isEmpty() && QDir(folder).exists() && folder != QDir::homePath()) {
-            roots.insert(QDir(folder).absolutePath());
+            const QString root = QDir(folder).absolutePath();
+            if (!roots.contains(root)) {
+                roots.append(root);
+                walks.emplace_back();
+                walks.back().waiting.append({root, 2});
+            }
         }
     }
-    int budget = 20000; // (entries looked at: a list for a dialog must come at once)
-    for (const QString &root : std::as_const(roots)) {
-        collector.scan(root, 2, &budget);
-    }
-    collector.scan(QDir::homePath(), 1, &budget); // (the home itself: its own files and new folders, not what is in them)
+    collector.scan(std::move(walks), 20000); // (entries looked at: a list for a dialog must come at once)
     collector.service();
     // (what was only opened is left out unless asked for: the list is about what was made and what changed, and
     // every picture looked at would be a line. ~/.config/ng-recent/list.conf, ShowOpened=true)

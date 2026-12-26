@@ -43,9 +43,7 @@ public:
         if (!url.path().isEmpty() && url.path() != QLatin1String("/") && operation == 0 && !automatic && !isEverything(url)) {
             return KIO::WorkerResult::fail(KIO::ERR_DOES_NOT_EXIST, url.toDisplayString());
         }
-        // ("?opened=1": with what was only opened, whatever the setting; a view's "Opened" filter asks so)
-        const bool withOpened = QUrlQuery(url).queryItemValue(QStringLiteral("opened")) == QLatin1String("1");
-        const NgRecent::Listing &listing = this->listing(withOpened);
+        const NgRecent::Listing &listing = this->listing(withOpened(url));
         if (operation != 0 && !listing.members.contains(operation)) {
             return KIO::WorkerResult::fail(KIO::ERR_DOES_NOT_EXIST, url.toDisplayString());
         }
@@ -73,6 +71,12 @@ public:
         return KIO::WorkerResult::pass();
     }
 
+    // "?opened=1": with what was only opened, whatever the setting; a view's "Opened" filter asks so
+    static bool withOpened(const QUrl &url)
+    {
+        return QUrlQuery(url).queryItemValue(QStringLiteral("opened")) == QLatin1String("1");
+    }
+
     KIO::WorkerResult stat(const QUrl &url) override
     {
         if (url.path().isEmpty() || url.path() == QLatin1String("/") || isAutomatic(url) || isEverything(url)) {
@@ -85,7 +89,7 @@ public:
             entry.fastInsert(KIO::UDSEntry::UDS_MIME_TYPE, QStringLiteral("inode/directory"));
             entry.fastInsert(KIO::UDSEntry::UDS_ICON_NAME, QStringLiteral("document-open-recent"));
             // what the list holds, in a few figures: a view asks for this to know whether to ask for the list again
-            const NgRecent::Listing &listing = this->listing(false);
+            const NgRecent::Listing &listing = this->listing(withOpened(url));
             qint64 newest = 0, sum = 0;
             int lines = 0;
             for (const NgRecent::Event &event : listing.top) {

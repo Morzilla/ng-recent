@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: CC0-1.0
-%global commit      fb1b9a4644135bbb10008a3443f7670630eabf9e
+%global commit      902967ce385a9370ec1fee5d53555619024efd31
 %global shortcommit %(c=%{commit}; echo ${c:0:7})
-%global snapdate    202612171521
+%global snapdate    202612262329
 
 Name:           ng-recent
 Version:        0.1^%{snapdate}git%{shortcommit}
@@ -50,6 +50,12 @@ Dialog NG show it in place of "Recent Files" when it is installed.
 %{_kf6_plugindir}/kio/ngrecent.so
 
 %changelog
+* Sat Dec 26 2026 Morzilla <3956663+Morzilla@users.noreply.github.com> - 0.1^202612262329git902967c-1
+- The list is made in a fraction of the time, with the same result
+- Folders left out are recognised by their real paths and through links too
+- The journal is readable by its owner only from the start
+- The tray icon tells truly which files a loss can hide
+
 * Thu Dec 17 2026 Morzilla <3956663+Morzilla@users.noreply.github.com> - 0.1^202612171521gitfb1b9a4-1
 - Translations: a .po file per language in the programs; Russian
 - The program that did something is given apart from the text

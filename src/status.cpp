@@ -154,14 +154,14 @@ State look(qint64 cleared)
                 state.level = State::Limited;
                 state.loss = overflowed;
                 state.headline = tr2("Recent files: some changes were lost", "File recenti: alcune modifiche sono andate perse");
-                // (the list always reads the dates of the files too, in those folders and in the ones just inside them: see
-                // scan() in events.cpp)
+                // (the list always reads the dates of the files too, in those folders and in the ones just inside them, but only
+                // so many of them: see scan() in events.cpp)
                 state.lines << tr2("Too many changes at once on %1: the service lost some of them. Files placed directly in Documents, Downloads "
-                                   "and the like, or in a folder just inside them, are listed all the same, by their dates; deeper down some may be "
-                                   "missing until they change again.",
+                                   "and the like, or in a folder just inside them, are usually listed all the same, by their dates; where there are "
+                                   "thousands of files, and deeper down, some may be missing until they change again.",
                                    "Troppe modifiche insieme il %1: il servizio ne ha perse alcune. I file che stanno direttamente in Documenti, "
-                                   "Scaricati e simili, o in una cartella subito dentro, ci sono lo stesso, dalle loro date; più in profondità qualcuno "
-                                   "può mancare finché non cambia di nuovo.")
+                                   "Scaricati e simili, o in una cartella subito dentro, di solito ci sono lo stesso, dalle loro date; dove i file sono "
+                                   "migliaia, e più in profondità, qualcuno può mancare finché non cambia di nuovo.")
                                    .arg(when);
                 state.notes << state.lines.constLast();
             } else if (overflowed > 0 && ago < 14 * 24 * 3600) { // (as long as the journal it is missing from)
@@ -290,11 +290,11 @@ public:
         QDBusMessage call = QDBusMessage::createMethodCall(m_service, m_path, m_service, QStringLiteral("Notify"));
         call << tr2("Recent files", "File recenti") << m_id << QStringLiteral("ngfsevents") << state.headline << state.lines.join(QLatin1Char('\n'))
              << QStringList{QStringLiteral("clear"), tr2("Clear the errors", "Pulisci gli errori")} << QVariantMap() << 10000;
-        m_loss = state.loss;
         auto *answer = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
-        connect(answer, &QDBusPendingCallWatcher::finished, this, [this, answer] {
+        connect(answer, &QDBusPendingCallWatcher::finished, this, [this, answer, loss = state.loss] {
             const QDBusPendingReply<uint> id = *answer;
             m_id = id.isError() ? 0 : id.value();
+            m_loss = loss; // (with its id, not before: until then the button on the screen is of the loss told earlier)
             answer->deleteLater();
         });
     }

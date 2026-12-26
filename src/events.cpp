@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <list>
 #include <memory>
 #include <vector>
 #include <sys/xattr.h>
@@ -48,6 +49,15 @@ QString journalPath()
     return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/ng-recent/journal.tsv");
 }
 
+// What one does to one's files is nobody else's: a journal others can read, from before that was looked after, is put right.
+// (Where that cannot be done, a disk that knows no owners, the journal is used all the same: who reads there is up to the disk)
+static void ownerOnly(QFile &journal)
+{
+    if (journal.permissions() & (QFile::ReadGroup | QFile::WriteGroup | QFile::ExeGroup | QFile::ReadOther | QFile::WriteOther | QFile::ExeOther)) {
+        journal.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+    }
+}
+
 bool note(const QString &path, Kind kind, const QString &detail, const QString &source, const QString &by)
 {
     const QString file = journalPath();
@@ -58,6 +68,7 @@ bool note(const QString &path, Kind kind, const QString &detail, const QString &
     lock.setStaleLockTime(5000);
     lock.tryLock(1000); // (not had: written all the same)
     QFile journal(file);
+    ownerOnly(journal);
     // (kept short: past 400 KiB the older half goes)
     if (journal.size() > 400 * 1024 && journal.open(QIODevice::ReadOnly)) {
         const QByteArray all = journal.readAll();
@@ -68,10 +79,9 @@ bool note(const QString &path, Kind kind, const QString &detail, const QString &
             journal.close();
         }
     }
-    if (!journal.open(QIODevice::WriteOnly | QIODevice::Append)) {
+    if (!journal.open(QIODevice::WriteOnly | QIODevice::Append, QFile::ReadOwner | QFile::WriteOwner)) { // (a new one is made so)
         return false;
     }
-    journal.setPermissions(QFile::ReadOwner | QFile::WriteOwner); // (what one does to one's files is nobody else's)
     // (a tab or a new line in a name is written as \t or \n, a backslash doubled: the reader gets the same name back)
     auto clean = [](QString text) {
         return text.replace(QLatin1Char('\\'), QLatin1String("\\\\")).replace(QLatin1Char('\t'), QLatin1String("\\t")).replace(QLatin1Char('\n'), QLatin1String("\\n"));
@@ -210,6 +220,8 @@ struct Operation {
 struct LeftOut {
     QStringList folders;
     QList<QRegularExpression> folderNames, names;
+    const QString realHome = QFileInfo(QDir::homePath()).canonicalFilePath();
+    mutable QHash<QString, QString> realFolders; // folder -> its real path: asked of the disk once, not for each file in it
 
     LeftOut()
     {
@@ -225,7 +237,7 @@ struct LeftOut {
             }
             const QString single = line.endsWith(QLatin1Char('/')) ? line.chopped(1) : QString();
             if (!single.isEmpty() && !single.contains(QLatin1Char('/')) && (single.contains(QLatin1Char('*')) || single.contains(QLatin1Char('?')))) {
-                folderNames.append(QRegularExpression::fromWildcard(single, Qt::CaseInsensitive));
+                addValid(folderNames, single);
             } else if (line.contains(QLatin1Char('/'))) {
                 if (line.startsWith(QLatin1String("~/"))) {
                     line.remove(0, 2);
@@ -234,7 +246,7 @@ struct LeftOut {
                 if (folder != QDir::homePath()) {
                     folders.append(folder);
                     // (by its other names too: reached through a link, or with the home's real path written)
-                    const QString real = QFileInfo(folder).canonicalFilePath(), realHome = QFileInfo(QDir::homePath()).canonicalFilePath();
+                    const QString real = QFileInfo(folder).canonicalFilePath();
                     for (const QString &other : {real, !real.isEmpty() && real.startsWith(realHome + QLatin1Char('/')) ? QDir::homePath() + real.mid(realHome.size()) : QString()}) {
                         if (!other.isEmpty() && other != QDir::homePath() && other != realHome && !folders.contains(other)) {
                             folders.append(other);
@@ -242,14 +254,56 @@ struct LeftOut {
                     }
                 }
             } else {
-                names.append(QRegularExpression::fromWildcard(line, Qt::CaseInsensitive));
+                addValid(names, line);
             }
         }
     }
 
-    bool has(const QString &path) const
+    // by the name it is reached by and by its real paths: a link outside them may lead into the folders left out
+    bool has(const QFileInfo &info) const
     {
-        const auto matches = [](const QList<QRegularExpression> &patterns, QStringView name) {
+        if (folders.isEmpty() && folderNames.isEmpty() && names.isEmpty()) {
+            return false;
+        }
+        const QString path = info.absoluteFilePath();
+        const bool isFolder = !folderNames.isEmpty() && info.isDir();
+        if (matches(path, isFolder)) {
+            return true;
+        }
+        // (a link has two: where it lies itself, and what it leads to)
+        const QString place = realPlace(path);
+        if (place != path && matches(place, isFolder)) {
+            return true;
+        }
+        const QString target = info.isSymLink() ? info.canonicalFilePath() : QString();
+        return !target.isEmpty() && matches(target, isFolder);
+    }
+
+private:
+    // (a line that is no pattern, as "[", is passed over as the service does: it would write a warning for each file)
+    static void addValid(QList<QRegularExpression> &patterns, const QString &wildcard)
+    {
+        const QRegularExpression pattern = QRegularExpression::fromWildcard(wildcard, Qt::CaseInsensitive);
+        if (pattern.isValid()) {
+            patterns.append(pattern);
+        }
+    }
+
+    // with the real path of the folder it is in
+    QString realPlace(const QString &path) const
+    {
+        const qsizetype slash = path.lastIndexOf(QLatin1Char('/'));
+        const QString folder = path.left(slash);
+        auto it = realFolders.constFind(folder);
+        if (it == realFolders.cend()) {
+            it = realFolders.insert(folder, QFileInfo(folder).canonicalFilePath());
+        }
+        return it->isEmpty() || *it == folder ? path : QDir(*it).filePath(path.mid(slash + 1));
+    }
+
+    bool matches(const QString &path, bool isFolder) const
+    {
+        const auto anyOf = [](const QList<QRegularExpression> &patterns, QStringView name) {
             return std::any_of(patterns.cbegin(), patterns.cend(), [name](const QRegularExpression &pattern) {
                 return pattern.matchView(name).hasMatch();
             });
@@ -260,14 +314,19 @@ struct LeftOut {
             }
         }
         const qsizetype slash = path.lastIndexOf(QLatin1Char('/'));
-        if (!names.isEmpty() && matches(names, QStringView(path).mid(slash + 1))) {
+        if (!names.isEmpty() && anyOf(names, QStringView(path).mid(slash + 1))) {
             return true;
         }
         if (!folderNames.isEmpty()) {
-            const QString home = QDir::homePath() + QLatin1Char('/');
-            const QStringView folder = QStringView(path).left(slash);
-            for (const QStringView part : folder.mid(folder.startsWith(home) ? home.size() : 0).split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
-                if (matches(folderNames, part)) {
+            QStringView folder = isFolder ? QStringView(path) : QStringView(path).left(slash); // (a folder's own name counts, a file's does not)
+            for (const QString &home : {QDir::homePath(), realHome}) {
+                if (folder.startsWith(home) && (folder.size() == home.size() || folder.at(home.size()) == QLatin1Char('/'))) {
+                    folder = folder.mid(home.size()); // (the folders in the home, not those on the way to it)
+                    break;
+                }
+            }
+            for (const QStringView part : folder.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
+                if (anyOf(folderNames, part)) {
                     return true;
                 }
             }
@@ -405,41 +464,59 @@ struct Collector {
         }
     }
 
-    // a folder people keep their things in, and those inside it still to be looked at
+    // a folder being gone through, one entry at a time, never its whole list
+    struct Folder {
+        QString path;
+        int depth = 1; // how deep to go from there
+        std::unique_ptr<QDirIterator> entries; // (opened at its first turn)
+    };
+    using Folders = std::list<Folder>;
+
+    // a folder people keep their things in, and those found inside it
     struct Walk {
-        QList<std::pair<QString, int>> waiting; // folder, how deep to go from there
-        std::unique_ptr<QDirIterator> entries;
-        int depth = 1;
+        Folders own, inside;
     };
 
     // The folders people keep their things in, two levels deep: what is new in them, by the dates of the files. At most
-    // budget entries are looked at, a few of each folder in turn, and a folder's own files before those of the folders
-    // in it: one with a hundred thousand files does not leave the others out
+    // budget entries are looked at, a few of each folder in turn, and as many of a folder's own as of those of the folders
+    // in it: one with a hundred thousand files leaves out neither the others nor what is inside it, and many folders
+    // inside do not leave out its own files
     void scan(std::vector<Walk> walks, int budget)
     {
         bool more = true;
         while (more && budget > 0) {
             more = false;
             for (Walk &walk : walks) {
-                for (int turn = 0; turn < 200 && budget > 0; ++turn) {
-                    while ((!walk.entries || !walk.entries->hasNext()) && !walk.waiting.isEmpty()) {
-                        const auto [folder, depth] = walk.waiting.takeFirst();
-                        // (one entry at a time, never its whole list)
-                        walk.entries = std::make_unique<QDirIterator>(folder, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot);
-                        walk.depth = depth;
-                    }
-                    if (!walk.entries || !walk.entries->hasNext()) {
-                        break;
-                    }
-                    --budget;
-                    look(walk.entries->nextFileInfo(), &walk);
-                    more = true;
-                }
+                turn(walk.own, walk, budget);
+                turn(walk.inside, walk, budget);
+                more = more || !walk.own.empty() || !walk.inside.empty();
             }
         }
     }
 
-    void look(const QFileInfo &info, Walk *walk)
+    // 200 entries of the first of these folders, and of the next ones where it has fewer. One that has more goes behind the
+    // others (so few are open at a time: only those that had a whole turn, a hundred at most with 20000 entries to look at)
+    void turn(Folders &folders, Walk &walk, int &budget)
+    {
+        for (int looked = 0; looked < 200 && budget > 0 && !folders.empty();) {
+            Folder &folder = folders.front();
+            if (!folder.entries) {
+                folder.entries = std::make_unique<QDirIterator>(folder.path, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot);
+            }
+            if (!folder.entries->hasNext()) {
+                folders.pop_front();
+                continue;
+            }
+            --budget;
+            ++looked;
+            look(folder.entries->nextFileInfo(), folder.depth, walk);
+        }
+        if (folders.size() > 1 && folders.front().entries) {
+            folders.splice(folders.end(), folders, folders.begin());
+        }
+    }
+
+    void look(const QFileInfo &info, int depth, Walk &walk)
     {
         const QString name = info.fileName();
         if (name.endsWith(QLatin1String(".part")) || name.endsWith(QLatin1String(".crdownload")) || name.endsWith(QLatin1Char('~'))) {
@@ -456,7 +533,7 @@ struct Collector {
         event.path = info.absoluteFilePath();
         event.folder = info.isDir();
         if (event.folder) {
-            if (left.has(event.path)) {
+            if (left.has(info)) {
                 return;
             }
             // (a folder's own date moves with every file put in it: only its making counts)
@@ -465,13 +542,13 @@ struct Collector {
                 event.when = born;
                 add(event);
             }
-            if (walk->depth > 1 && !info.isSymLink()) {
-                walk->waiting.append({event.path, walk->depth - 1});
+            if (depth > 1 && !info.isSymLink()) {
+                walk.inside.push_back({event.path, depth - 1, nullptr});
             }
             return;
         }
         event.when = qMax(born, changed);
-        if (event.when < since || left.has(event.path)) {
+        if (event.when < since || left.has(info)) {
             return;
         }
         event.kind = born > changed + 5000 ? Added : (born > 0 && changed > born + 5000) ? Modified : Created;
@@ -524,11 +601,11 @@ struct Collector {
             if (token != QXmlStreamReader::EndElement || xml.name() != QLatin1String("bookmark")) {
                 continue;
             }
-            if (!url.isLocalFile() || !when.isValid() || when.toMSecsSinceEpoch() < since || left.has(url.toLocalFile())) {
+            if (!url.isLocalFile() || !when.isValid() || when.toMSecsSinceEpoch() < since) {
                 continue;
             }
             const QFileInfo info(url.toLocalFile());
-            if (!info.exists() || info.fileName().startsWith(QLatin1Char('.'))) {
+            if (left.has(info) || !info.exists() || info.fileName().startsWith(QLatin1Char('.'))) {
                 continue;
             }
             Event event;
@@ -585,6 +662,10 @@ struct Collector {
             event.path = info.absoluteFilePath();
             event.when = when;
             event.folder = info.isDir();
+            // (it goes by the folder something is in: a folder left out, made in one that is not, is told by it)
+            if (event.folder && left.has(info) && !left.has(QFileInfo(info.absolutePath()))) {
+                continue;
+            }
             event.by = app.name;
             event.operation = operation;
             event.automatic = kinds & 32;
@@ -644,6 +725,7 @@ struct Collector {
     void journal()
     {
         QFile file(journalPath());
+        ownerOnly(file); // (here too: it may be long before something is written again)
         if (!file.open(QIODevice::ReadOnly)) {
             return;
         }
@@ -672,7 +754,7 @@ struct Collector {
             }
             const QFileInfo info(f.at(2));
             const int kind = f.at(1).toInt();
-            if (left.has(f.at(2)) || !info.exists() || kind < Created || kind > ManyChanged) {
+            if (left.has(info) || !info.exists() || kind < Created || kind > ManyChanged) {
                 continue;
             }
             Event event;
@@ -726,7 +808,7 @@ static void collect(Collector &collector, int days, bool withOpened = false)
     collector.until = now + 60000;
     // (the home itself first: its own files and new folders, not what is in them)
     std::vector<Collector::Walk> walks(1);
-    walks.front().waiting.append({QDir::homePath(), 1});
+    walks.front().own.push_back({QDir::homePath(), 1, nullptr});
     QStringList roots;
     for (const QStandardPaths::StandardLocation place : {QStandardPaths::DownloadLocation, QStandardPaths::DesktopLocation, QStandardPaths::DocumentsLocation,
                                                          QStandardPaths::PicturesLocation, QStandardPaths::MoviesLocation, QStandardPaths::MusicLocation}) {
@@ -736,7 +818,7 @@ static void collect(Collector &collector, int days, bool withOpened = false)
             if (!roots.contains(root)) {
                 roots.append(root);
                 walks.emplace_back();
-                walks.back().waiting.append({root, 2});
+                walks.back().own.push_back({root, 2, nullptr});
             }
         }
     }

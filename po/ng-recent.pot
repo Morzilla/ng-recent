@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ng-recent\n"
 "Report-Msgid-Bugs-To: https://github.com/Morzilla/ng-recent/issues\n"
-"POT-Creation-Date: 2026-12-25 20:56+0100\n"
+"POT-Creation-Date: 2026-12-26 23:16+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,102 +18,102 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
-#: src/events.cpp:740
+#: src/events.cpp:964
 msgid ", automatic"
 msgstr ""
 
-#: src/events.cpp:741
+#: src/events.cpp:965
 #, qt-format
 msgid ", automatic (%1)"
 msgstr ""
 
-#: src/events.cpp:742
+#: src/events.cpp:966
 #, qt-format
 msgid " with %1"
 msgstr ""
 
-#: src/events.cpp:746
+#: src/events.cpp:970
 #, qt-format
 msgid "New folder, made with %1"
 msgstr ""
 
-#: src/events.cpp:747
+#: src/events.cpp:971
 #, qt-format
 msgctxt "a file"
 msgid "New, made with %1"
 msgstr ""
 
-#: src/events.cpp:749
+#: src/events.cpp:973
 msgid "New folder"
 msgstr ""
 
-#: src/events.cpp:749
+#: src/events.cpp:973
 msgctxt "a file"
 msgid "New"
 msgstr ""
 
-#: src/events.cpp:751
+#: src/events.cpp:975
 msgid "Added"
 msgstr ""
 
-#: src/events.cpp:751
+#: src/events.cpp:975
 #, qt-format
 msgid "Added, from %1"
 msgstr ""
 
-#: src/events.cpp:753
+#: src/events.cpp:977
 msgid "Modified"
 msgstr ""
 
-#: src/events.cpp:755
+#: src/events.cpp:979
 msgid "Downloaded"
 msgstr ""
 
-#: src/events.cpp:755
+#: src/events.cpp:979
 #, qt-format
 msgid "Downloaded from %1"
 msgstr ""
 
-#: src/events.cpp:757
+#: src/events.cpp:981
 msgid "Made"
 msgstr ""
 
-#: src/events.cpp:757
+#: src/events.cpp:981
 #, qt-format
 msgid ", from %1"
 msgstr ""
 
-#: src/events.cpp:759
+#: src/events.cpp:983
 msgid "Opened"
 msgstr ""
 
-#: src/events.cpp:762
+#: src/events.cpp:986
 #, qt-format
 msgid "%1 new file"
 msgid_plural "%1 new files"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/events.cpp:763
+#: src/events.cpp:987
 #, qt-format
 msgid "%1 file added"
 msgid_plural "%1 files added"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/events.cpp:764
+#: src/events.cpp:988
 #, qt-format
 msgid "%1 file changed"
 msgid_plural "%1 files changed"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/ngrecent.cpp:82
+#: src/ngrecent.cpp:86
 msgctxt "files written by programs on their own"
 msgid "Automatic"
 msgstr ""
 
-#: src/ngrecent.cpp:83
+#: src/ngrecent.cpp:87
 msgctxt "files"
 msgid "Recent"
 msgstr ""
@@ -199,7 +199,7 @@ msgstr ""
 
 #: src/status.cpp:159
 #, qt-format
-msgid "Too many changes at once on %1: the service lost some of them. Files placed directly in Documents, Downloads and the like, or in a folder just inside them, are listed all the same, by their dates; deeper down some may be missing until they change again."
+msgid "Too many changes at once on %1: the service lost some of them. Files placed directly in Documents, Downloads and the like, or in a folder just inside them, are usually listed all the same, by their dates; where there are thousands of files, and deeper down, some may be missing until they change again."
 msgstr ""
 
 #: src/status.cpp:168

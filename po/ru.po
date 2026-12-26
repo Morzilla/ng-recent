@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ng-recent\n"
 "Report-Msgid-Bugs-To: https://github.com/Morzilla/ng-recent/issues\n"
-"POT-Creation-Date: 2026-12-25 20:56+0100\n"
+"POT-Creation-Date: 2026-12-26 23:16+0100\n"
 "PO-Revision-Date: 2026-12-17 14:43+0100\n"
 "Last-Translator: Automatically generated\n"
 "Language-Team: none\n"
@@ -17,76 +17,76 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
 
-#: src/events.cpp:740
+#: src/events.cpp:964
 msgid ", automatic"
 msgstr ", автоматически"
 
-#: src/events.cpp:741
+#: src/events.cpp:965
 #, qt-format
 msgid ", automatic (%1)"
 msgstr ", автоматически (%1)"
 
-#: src/events.cpp:742
+#: src/events.cpp:966
 #, qt-format
 msgid " with %1"
 msgstr " с помощью %1"
 
-#: src/events.cpp:746
+#: src/events.cpp:970
 #, qt-format
 msgid "New folder, made with %1"
 msgstr "Новая папка, создана в %1"
 
-#: src/events.cpp:747
+#: src/events.cpp:971
 #, qt-format
 msgctxt "a file"
 msgid "New, made with %1"
 msgstr "Новый, создан в %1"
 
-#: src/events.cpp:749
+#: src/events.cpp:973
 msgid "New folder"
 msgstr "Новая папка"
 
-#: src/events.cpp:749
+#: src/events.cpp:973
 msgctxt "a file"
 msgid "New"
 msgstr "Новый"
 
-#: src/events.cpp:751
+#: src/events.cpp:975
 msgid "Added"
 msgstr "Добавлен"
 
-#: src/events.cpp:751
+#: src/events.cpp:975
 #, qt-format
 msgid "Added, from %1"
 msgstr "Добавлен, из %1"
 
-#: src/events.cpp:753
+#: src/events.cpp:977
 msgid "Modified"
 msgstr "Изменён"
 
-#: src/events.cpp:755
+#: src/events.cpp:979
 msgid "Downloaded"
 msgstr "Загружен"
 
-#: src/events.cpp:755
+#: src/events.cpp:979
 #, qt-format
 msgid "Downloaded from %1"
 msgstr "Загружен с %1"
 
-#: src/events.cpp:757
+#: src/events.cpp:981
 msgid "Made"
 msgstr "Создан"
 
-#: src/events.cpp:757
+#: src/events.cpp:981
 #, qt-format
 msgid ", from %1"
 msgstr ", из %1"
 
-#: src/events.cpp:759
+#: src/events.cpp:983
 msgid "Opened"
 msgstr "Открыт"
 
-#: src/events.cpp:762
+#: src/events.cpp:986
 #, qt-format
 msgid "%1 new file"
 msgid_plural "%1 new files"
@@ -94,7 +94,7 @@ msgstr[0] "%1 новый файл"
 msgstr[1] "%1 новых файла"
 msgstr[2] "%1 новых файлов"
 
-#: src/events.cpp:763
+#: src/events.cpp:987
 #, qt-format
 msgid "%1 file added"
 msgid_plural "%1 files added"
@@ -102,7 +102,7 @@ msgstr[0] "%1 файл добавлен"
 msgstr[1] "%1 файла добавлено"
 msgstr[2] "%1 файлов добавлено"
 
-#: src/events.cpp:764
+#: src/events.cpp:988
 #, qt-format
 msgid "%1 file changed"
 msgid_plural "%1 files changed"
@@ -110,12 +110,12 @@ msgstr[0] "%1 файл изменён"
 msgstr[1] "%1 файла изменено"
 msgstr[2] "%1 файлов изменено"
 
-#: src/ngrecent.cpp:82
+#: src/ngrecent.cpp:86
 msgctxt "files written by programs on their own"
 msgid "Automatic"
 msgstr "Автоматические"
 
-#: src/ngrecent.cpp:83
+#: src/ngrecent.cpp:87
 msgctxt "files"
 msgid "Recent"
 msgstr "Последние"
@@ -201,8 +201,8 @@ msgstr "Последние файлы: часть изменений потер�
 
 #: src/status.cpp:159
 #, qt-format
-msgid "Too many changes at once on %1: the service lost some of them. Files placed directly in Documents, Downloads and the like, or in a folder just inside them, are listed all the same, by their dates; deeper down some may be missing until they change again."
-msgstr "Слишком много изменений сразу, %1: часть из них служба потеряла. Файлы, лежащие прямо в «Документах», «Загрузках» и подобных папках или в папке сразу внутри них, всё равно есть в списке, по их датам; глубже некоторых может не быть, пока они снова не изменятся."
+msgid "Too many changes at once on %1: the service lost some of them. Files placed directly in Documents, Downloads and the like, or in a folder just inside them, are usually listed all the same, by their dates; where there are thousands of files, and deeper down, some may be missing until they change again."
+msgstr "Слишком много изменений сразу, %1: часть из них служба потеряла. Файлы, лежащие прямо в «Документах», «Загрузках» и подобных папках или в папке сразу внутри них, обычно всё равно есть в списке, по их датам; там, где файлов тысячи, и глубже некоторых может не быть, пока они снова не изменятся."
 
 #: src/status.cpp:168
 msgid "Changes last lost"
